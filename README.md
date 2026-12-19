@@ -61,7 +61,7 @@ Your data and API key stay **strictly on your laptop**:
 
 ### Option A — One-Click Setup *(Recommended — works with Windows 11 Smart App Control ON)*
 
-1. Go to the **[Releases page](https://github.com/Tusti-Sindigi/5-german-words/releases)** and download **Source code (zip)** (or clone the repo), then extract it to a folder.
+1. Go to the **[Releases page](https://github.com/Tusti-Sindigi/Wortschatz---Your-German-Vocabulary-Coach/releases)** and download **Source code (zip)** (or clone the repo), then extract it to a folder.
 2. Ensure **Python 3.11 or newer** is installed from [python.org/downloads](https://www.python.org/downloads/) *(make sure to check **"Add Python to PATH"** during installation)*.
 3. Double-click **`install.bat`**. It automatically:
    - Creates an isolated `.venv` virtual environment
@@ -71,7 +71,7 @@ Your data and API key stay **strictly on your laptop**:
 
 ### Option B — Standalone Executable *(No Python required)*
 
-1. Go to the **[Releases page](https://github.com/Tusti-Sindigi/5-german-words/releases)** and download **`Wortschatz-v1.0.0-windows.zip`**.
+1. Go to the **[Releases page](https://github.com/Tusti-Sindigi/Wortschatz---Your-German-Vocabulary-Coach/releases)** and download **`Wortschatz-v1.0.0-windows.zip`**.
 2. Extract the zip file to a folder of your choice.
 3. Double-click **`Wortschatz.exe`**.
 
