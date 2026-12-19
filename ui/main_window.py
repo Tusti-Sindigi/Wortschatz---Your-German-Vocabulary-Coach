@@ -13,14 +13,17 @@ from PySide6.QtCore import Qt, QThreadPool, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QIcon
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QDialog,
     QDialogButtonBox,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QListWidget,
     QMainWindow,
     QMenu,
+    QMessageBox,
     QStackedWidget,
     QSystemTrayIcon,
     QVBoxLayout,
@@ -52,27 +55,62 @@ from ui.workers import FunctionWorker
 
 
 class ApiKeyDialog(QDialog):
-    """First-run dialog prompting the user to store their Gemini API key in the OS keychain."""
+    """First-run guided dialog prompting the user to save their Gemini API key securely."""
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Welcome to Wortschatz — Gemini API Key")
-        self.setMinimumWidth(420)
+        self.setWindowTitle("Welcome to Wortschatz — Set Up Your Gemini API Key")
+        self.setMinimumWidth(480)
 
         layout = QVBoxLayout(self)
-        info = QLabel(
-            "Enter your free-tier <b>Gemini API key</b> from Google AI Studio.<br>"
-            "It will be stored securely in your OS keychain (never logged or committed)."
+        layout.setSpacing(12)
+
+        heading = QLabel("<h3>Welcome to Wortschatz!</h3>")
+        layout.addWidget(heading)
+
+        steps_lbl = QLabel(
+            "Follow these quick steps to get your <b>free</b> Gemini API key:<br><br>"
+            "<b>1.</b> Open <a href='https://aistudio.google.com/'>Google AI Studio (aistudio.google.com)</a><br>"
+            "<b>2.</b> Sign in with your Google account<br>"
+            "<b>3.</b> Click <b>Get API key</b> → <b>Create API key</b><br>"
+            "<b>4.</b> Copy the key and paste it into the box below"
         )
-        info.setWordWrap(True)
-        layout.addWidget(info)
+        steps_lbl.setOpenExternalLinks(True)
+        steps_lbl.setWordWrap(True)
+        layout.addWidget(steps_lbl)
 
         self.key_input = QLineEdit()
         self.key_input.setEchoMode(QLineEdit.EchoMode.Password)
-        self.key_input.setPlaceholderText("Paste GEMINI_API_KEY (or skip to add later in Settings)")
+        self.key_input.setPlaceholderText("Paste your GEMINI_API_KEY here...")
         layout.addWidget(self.key_input)
 
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        show_cb = QCheckBox("Show key while pasting")
+        show_cb.toggled.connect(
+            lambda checked: self.key_input.setEchoMode(
+                QLineEdit.EchoMode.Normal if checked else QLineEdit.EchoMode.Password
+            )
+        )
+        layout.addWidget(show_cb)
+
+        security_box = QFrame()
+        security_box.setObjectName("exampleBox")
+        sec_lay = QVBoxLayout(security_box)
+        sec_lbl = QLabel(
+            "<b>Your key stays completely private & local:</b><br>"
+            "• Stored encrypted in your <b>Windows Credential Manager</b> (never in plain text).<br>"
+            "• Used only on this laptop to talk directly to Google's Gemini API.<br>"
+            "• Never uploaded to GitHub, never logged, and cannot be viewed by anyone else.<br>"
+            "• Zero tracking, zero telemetry, zero login."
+        )
+        sec_lbl.setWordWrap(True)
+        sec_lay.addWidget(sec_lbl)
+        layout.addWidget(security_box)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Save & Start Learning")
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Skip for now")
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -228,8 +266,20 @@ class MainWindow(QMainWindow):
         dlg = ApiKeyDialog(self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
             key = dlg.api_key()
-            if key:
-                set_api_key(key)
+            if not key:
+                QMessageBox.information(
+                    self,
+                    "Wortschatz",
+                    "No key entered. You can add your Gemini API key anytime in Settings.",
+                )
+                return
+            if not set_api_key(key):
+                QMessageBox.warning(
+                    self,
+                    "Wortschatz",
+                    "Could not save your key to Windows Credential Manager. "
+                    "Please try again in Settings.",
+                )
 
     def _on_page_changed(self, index: int) -> None:
         self.stack.setCurrentIndex(index)

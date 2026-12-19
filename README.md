@@ -1,56 +1,75 @@
 # Wortschatz 🇩🇪
 
-A native Windows desktop app (PySide6 + SQLite + Google GenAI SDK) that teaches German vocabulary at an A1–B1 level.
+> **Platform Notice:** Wortschatz is built for **Windows 10 / 11 only** (uses Windows Credential Manager, Windows 11 DWM title-bar theming, Windows system tray notifications, and Windows autostart).
 
-- **Every 3 days**, unlock and generate a fresh set of **5 non-repeating German words** with articles, plurals, pronunciation hints, example sentences, and memory hooks.
-- **Every day**, review your current set in **Recap** (Learn mode on Day 1, flashcards on Days 2–3) and take a local **Test** (~10 mixed questions) powered by a 5-box **Leitner spaced-repetition** system.
-- **Local & private**: database and settings live in your per-user Windows AppData folder (`%LOCALAPPDATA%\Wortschatz\Wortschatz\wortschatz.db`), and your Gemini API key is stored in the Windows Credential Manager (`keyring`).
+A cozy, pixel-art native desktop app (PySide6 + SQLite + Google GenAI SDK) that teaches German vocabulary at an **A2 → B1** level:
+- **5 new non-repeating German words every day**, auto-generated in the background with colour-coded articles (`der`/`die`/`das`), plurals, verb forms, example sentences, memory hooks, and lookup links (Wiktionary, DWDS, dict.cc).
+- **Daily German Short Story** (260–350 words) using **all 5** of today's words plus past words, complete with toggleable English translation, **Key Words**, **Difficult Words & Meanings**, and **Grammar Explained** — automatically pruned each new day.
+- **Natural German Pronunciation** (offline Windows German voice if installed, otherwise free neural `de-DE-KatjaNeural` via `edge-tts`) with background pre-fetching and a bottom audio player (`« 10s`, `Play/Pause`, `10s »`, `Stop`, seek slider).
+- **Clickable Flashcards**, **Daily Recap**, **Local Quiz** (0 API calls, tolerant umlaut/`ß` grading), **5-box Leitner spaced review**, **History**, and **CSV / Anki TSV exports**.
+- **Performance-based level progression** (`A2 → B1`) based on words covered, quiz accuracy, and Leitner mastery.
 
 ---
 
-## 1. Setup & Run (Windows 11)
+## Privacy & Security
+
+- **No progress or personal data is stored on GitHub.** The repository contains only the application source code, pixel-art assets, and tests.
+- **Your Gemini API key stays strictly local:**
+  - Encrypted in your **Windows Credential Manager** via `keyring` (never written to a plain-text file by the app).
+  - Used only on your laptop to call Google's Gemini API directly.
+  - Never logged, never committed, never shared, and no telemetry/analytics exist anywhere in the app.
+- Your study database lives in your per-user folder: `%LOCALAPPDATA%\Wortschatz\Wortschatz\wortschatz.db`.
+
+---
+
+## Easy Installation (Windows 10 / 11)
+
+### Option A — Recommended (`install.bat`, works with Smart App Control ON)
+1. Download the latest release **Source code (zip)** from the **Releases** page (or clone the repo) and extract it to a folder.
+2. Make sure **Python 3.11+** is installed ([python.org/downloads](https://www.python.org/downloads/), with **Add Python to PATH** checked).
+3. Double-click **`install.bat`**.
+   - Automatically creates `.venv`, installs all dependencies, creates a **Wortschatz** icon on your Desktop (using signed `pythonw.exe`), and launches the app!
+4. On first launch, a guided dialog walks you through pasting your free Gemini API key.
+
+### Option B — Standalone Release ZIP (No Python required)
+1. Go to the GitHub **Releases** page and download **`Wortschatz-v1.0.0-windows.zip`**.
+2. Extract the zip anywhere and double-click **`Wortschatz.exe`**.
+   - *Note:* Because `Wortschatz.exe` is an unsigned local PyInstaller build, **Windows 11 Smart App Control** or **SmartScreen** may block it. If so, use **Option A** above (you do **not** need to turn off Smart App Control).
+
+---
+
+## First-Run Gemini API Key Setup (Free)
+When you open Wortschatz for the first time, the setup dialog guides you step by step:
+1. Open [Google AI Studio](https://aistudio.google.com/)
+2. Sign in with your Google account
+3. Click **Get API key** → **Create API key**
+4. Paste it into the box and click **Save & Start Learning**
+
+Your key is stored encrypted in **Windows Credential Manager** and never leaves your PC except to call Google's Gemini API.
+
+---
+
+## Running From Source & Testing
 
 ```powershell
-python -m venv .venv
 .venv\Scripts\Activate.ps1
-pip install -r requirements.txt
 python main.py
 ```
 
-On first launch, a dialog prompts you for your **Gemini API key** (from [Google AI Studio](https://aistudio.google.com/)) and saves it in your OS keychain. You can also set `APP_TODAY` or other dev overrides in a `.env` file (see `.env.example`).
-
-If you previously used the Streamlit version and have a `wortschatz.db` in the project folder, Wortschatz automatically copies it to your AppData folder on first run.
-
----
-
-## 2. Build Standalone Executable (`dist\Wortschatz\`)
-
-```powershell
-.\build.ps1
-```
-
-This runs PyInstaller in one-folder windowed mode and outputs `dist\Wortschatz\Wortschatz.exe`.
-
-### Create a Desktop Shortcut
-1. Open `dist\Wortschatz\` in File Explorer.
-2. Right-click `Wortschatz.exe` → **Show more options** → **Send to** → **Desktop (create shortcut)**.
-
----
-
-## 3. Running Tests
-
+Run tests (Gemini client is mocked — 0 real API calls):
 ```powershell
 .venv\Scripts\python.exe -m pytest -v
 ```
 
+Build release package locally (`release\Wortschatz-v1.0.0-windows.zip`):
+```powershell
+.\build.ps1
+```
+
 ---
 
-## 4. Troubleshooting (Windows)
+## Troubleshooting (Windows)
 
-- **Windows SmartScreen / Antivirus warning**: Because `Wortschatz.exe` is an unsigned local PyInstaller build, Windows Defender SmartScreen may show *"Windows protected your PC"*. Click **More info** → **Run anyway** (or add an exclusion for the `dist\Wortschatz` folder if your antivirus quarantines it).
-- **Installing a German (`de-DE`) voice for Listen**:
-  1. Open **Windows Settings** → **Time & language** → **Speech**.
-  2. Under **Manage voices**, click **Add voices**.
-  3. Search for **German (Germany)**, install it, and restart Wortschatz.
-  4. If no German voice is installed, Wortschatz displays a clear notice and falls back to showing the English-friendly pronunciation hint.
-- **Resetting the database**: Close Wortschatz (quit from the system tray) and delete `%LOCALAPPDATA%\Wortschatz\Wortschatz\wortschatz.db`.
+- **Notifications not popping up:** Click **Test Notification** in **Settings**. Ensure Windows **Do Not Disturb** is off and **Settings → System → Notifications** is enabled for Wortschatz / Python. For automatic midnight (`00:00`) generation, keep **Close window to system tray** enabled (and optionally enable **Start Wortschatz automatically with Windows** in **Settings**).
+- **Resetting your progress:** Quit Wortschatz from the system tray and delete `%LOCALAPPDATA%\Wortschatz\Wortschatz\wortschatz.db`.
+- **Optional `.env` for development:** Copy `.env.example` to `.env` if you want to override `TIMEZONE` or simulate a date with `APP_TODAY=YYYY-MM-DD`.

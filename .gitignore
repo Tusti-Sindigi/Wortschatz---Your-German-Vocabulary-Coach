@@ -24,4 +24,5 @@ htmlcov/
 # PyInstaller build artifacts
 build/
 dist/
+release/
 *.spec
