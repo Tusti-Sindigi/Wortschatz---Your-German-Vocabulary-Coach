@@ -1,4 +1,4 @@
-﻿# One-click Windows 10/11 setup for Wortschatz
+# One-click Windows 10/11 setup for Wortschatz
 # Creates .venv, installs all dependencies, creates Desktop shortcut, and launches the app.
 $ErrorActionPreference = "Stop"
 
