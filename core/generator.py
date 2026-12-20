@@ -81,8 +81,8 @@ def _is_retryable_api_error(exc: Exception) -> bool:
 
 def _call_with_backoff(
     fn: Callable[[], Any],
-    max_attempts: int = 4,
-    base_delay: float = 1.0,
+    max_attempts: int = 3,
+    base_delay: float = 4.0,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> Any:
     """Invoke a Gemini API call with exponential backoff on 429/5xx errors."""
@@ -103,7 +103,15 @@ def _format_api_error(exc: Exception) -> str:
     msg = str(exc)
     upper = msg.upper()
     if "429" in upper or "RESOURCE_EXHAUSTED" in upper:
-        return "Gemini rate limit reached (429). Please wait a moment and try again."
+        if "DAY" in upper or "PERDAY" in upper or "DAILY" in upper or "QUOTA" in upper:
+            return (
+                "Gemini free-tier quota reached (429). Daily quotas reset at midnight Pacific Time "
+                "(~1:30 PM IST). You can wait for the reset, check usage at aistudio.google.com/rate-limit, "
+                "or switch GEMINI_MODEL=gemini-3.5-flash-lite in .env."
+            )
+        return (
+            "Gemini per-minute rate limit reached (429). Please wait about 60 seconds and try again."
+        )
     if "API_KEY" in upper or "401" in upper or "403" in upper or "PERMISSION_DENIED" in upper:
         return "Gemini API authentication failed. Please check GEMINI_API_KEY in your .env file."
     if any(code in upper for code in ("500", "502", "503", "504", "UNAVAILABLE")):
