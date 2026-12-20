@@ -11,6 +11,7 @@ $ErrorActionPreference = "Stop"
     --windowed `
     --name Wortschatz `
     --icon assets\wortschatz.ico `
+    --version-file version_info.txt `
     --add-data "assets;assets" `
     --hidden-import keyring.backends.Windows `
     --hidden-import edge_tts `

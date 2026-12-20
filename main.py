@@ -112,7 +112,9 @@ def main() -> int:
 
     app = QApplication(sys.argv)
     app.setApplicationName("Wortschatz")
-    app.setOrganizationName("Wortschatz")
+    app.setApplicationDisplayName("Wortschatz")
+    app.setOrganizationName("Tusti Sindigi")
+    app.setDesktopFileName("Wortschatz")
 
     config = load_config()
     icon_path = _resource_path("assets/wortschatz.ico")
