@@ -61,9 +61,9 @@ def test_headless_main_window_smoke(tmp_path, monkeypatch):
     win.show()
 
     assert win.isVisible()
-    assert win.sidebar.count() == 7
+    assert win.sidebar.count() == 6
     pages = [win.sidebar.item(i).text() for i in range(win.sidebar.count())]
-    assert pages == ["Today", "Stories", "Flashcards", "Recap", "Test", "History", "Settings"]
+    assert pages == ["Today", "Stories", "Flashcards", "Test", "History", "Settings"]
 
     for i in range(win.sidebar.count()):
         win.sidebar.setCurrentRow(i)
@@ -147,6 +147,14 @@ def test_gauge_level_from_performance():
     # Manual override wins
     lvl3, _ = gauge_level_from_performance(strong_stats, covered_words_count=30, manual_level="A2")
     assert lvl3 == "A2"
+
+    # A1 -> A2 and B1 -> B2 auto modes
+    lvl_a1, _ = gauge_level_from_performance([], covered_words_count=2, manual_level="auto_a1_a2")
+    assert lvl_a1 == "A1"
+    lvl_a2_promo, _ = gauge_level_from_performance(strong_stats, covered_words_count=30, manual_level="auto_a1_a2")
+    assert lvl_a2_promo == "A2"
+    lvl_b2_promo, _ = gauge_level_from_performance(strong_stats, covered_words_count=30, manual_level="auto_b1_b2")
+    assert lvl_b2_promo == "B2"
 
 
 def test_generate_daily_story_persists(tmp_path):

@@ -120,3 +120,48 @@ def set_autostart(enabled: bool, command: Optional[str] = None) -> bool:
         return True
     except OSError:
         return False
+
+
+def register_midnight_refresh_task() -> bool:
+    """Register a silent Windows Task Scheduler job that refreshes content daily at 00:01.
+
+    This updates the local SQLite database even when the app window is completely closed
+    (no auto-launch of the visible window required).
+    """
+    if sys.platform != "win32":
+        return False
+    try:
+        import subprocess
+
+        if getattr(sys, "frozen", False):
+            task_cmd = f'"{sys.executable}" --background-refresh'
+        else:
+            pyw = Path(sys.executable)
+            if pyw.name.lower() == "python.exe":
+                candidate = pyw.with_name("pythonw.exe")
+                if candidate.exists():
+                    pyw = candidate
+            main_script = Path(__file__).resolve().parent.parent / "main.py"
+            task_cmd = f'"{pyw}" "{main_script}" --background-refresh'
+
+        result = subprocess.run(
+            [
+                "schtasks",
+                "/Create",
+                "/F",
+                "/SC",
+                "DAILY",
+                "/ST",
+                "00:01",
+                "/TN",
+                "WortschatzDailyRefresh",
+                "/TR",
+                task_cmd,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return result.returncode == 0
+    except Exception:
+        return False

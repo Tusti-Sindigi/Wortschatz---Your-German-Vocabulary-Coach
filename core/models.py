@@ -22,7 +22,7 @@ def normalize_lemma(text: str) -> str:
 
 
 ArticleType = Optional[Literal["der", "die", "das"]]
-CefrLevel = Literal["A1", "A2", "B1"]
+CefrLevel = Literal["A1", "A2", "B1", "B2"]
 WordStatus = Literal["unverified", "self_checked", "user_verified", "flagged"]
 
 

@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
     QComboBox,
+    QCompleter,
     QFileDialog,
     QFormLayout,
     QFrame,
@@ -30,7 +31,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from core.config import AppConfig, CEFR_LEVELS, THEMES_BY_LEVEL
+from core.config import AppConfig, LEVEL_MODE_OPTIONS, get_all_unique_themes
 from core.db import (
     delete_setting,
     get_all_sets,
@@ -535,7 +536,7 @@ class TodayPage(QWidget):
             self.stats_row.addWidget(_make_stat_card("Level", cs.cefr))
             self.stats_row.addWidget(_make_stat_card("Day", f"Day {journey_day}"))
             self.stats_row.addWidget(_make_stat_card("Next Words", unlock_txt))
-            self.meta_lbl.setText(f"Theme: <b>{cs.theme}</b> &nbsp;·&nbsp; Started: {cs.start_date.isoformat()}")
+            self.meta_lbl.setText(f"Theme: <b>{cs.theme}</b> &nbsp;·&nbsp; Started: {cs.start_date.strftime('%d/%m/%Y')}")
 
         if schedule.is_unlocked:
             next_num = schedule.next_set_number
@@ -931,7 +932,7 @@ class StoriesPage(QWidget):
 
     def _render_story(self, story: StoredStory) -> None:
         _clear_layout(self.body_layout)
-        self.sub_lbl.setText(f"Date: <b>{story.story_date.isoformat()}</b> &nbsp;·&nbsp; Level: <b>{story.cefr}</b>")
+        self.sub_lbl.setText(f"Date: <b>{story.story_date.strftime('%d/%m/%Y')}</b> &nbsp;·&nbsp; Level: <b>{story.cefr}</b>")
 
         card = _make_card_frame()
         cl = QVBoxLayout(card)
@@ -1385,7 +1386,7 @@ class HistoryPage(QWidget):
         for s in all_sets:
             card = _make_card_frame()
             cl = QVBoxLayout(card)
-            cl.addWidget(QLabel(f"<b>{s.cefr} · {s.theme}</b> (Started {s.start_date.isoformat()})"))
+            cl.addWidget(QLabel(f"<b>{s.cefr} · {s.theme}</b> (Started {s.start_date.strftime('%d/%m/%Y')})"))
             for w in get_words_for_set(self.db_path, s.id):
                 row = stats_by_id.get(w.id, {})
                 att = row.get("quiz_attempts", 0)
@@ -1397,53 +1398,91 @@ class HistoryPage(QWidget):
 
 
 class SettingsPage(QWidget):
-    """Settings for cadence, level, theme, tray, autostart, API key, and exports."""
+    """Plain-English settings for daily study, difficulty level, topics, key, and exports."""
 
     def __init__(
         self,
         config: AppConfig,
         db_path: Path,
         on_settings_saved: Callable[[], None],
-        on_test_notification: Optional[Callable[[], None]] = None,
     ) -> None:
         super().__init__()
         self.config = config
         self.db_path = db_path
         self.on_settings_saved = on_settings_saved
-        self.on_test_notification = on_test_notification
 
-        root = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        content = QWidget()
+        root = QVBoxLayout(content)
+        root.setContentsMargins(20, 16, 20, 20)
+        root.setSpacing(12)
+        scroll.setWidget(content)
+        outer.addWidget(scroll)
+
         root.addWidget(_make_page_header("<h2>Settings & Exports</h2>", "pixel_settings.png"))
 
         form = QFormLayout()
+        form.setSpacing(10)
+
         self.wps_spin = QSpinBox()
         self.wps_spin.setRange(1, 20)
-        form.addRow("Words per set:", self.wps_spin)
+        form.addRow("New words per day:", self.wps_spin)
 
         self.days_spin = QSpinBox()
         self.days_spin.setRange(1, 30)
-        form.addRow("Days between new sets:", self.days_spin)
+        form.addRow("Days between new words:", self.days_spin)
 
         self.level_combo = QComboBox()
-        self.level_combo.addItems(["Auto (A2 → B1)", "A2", "B1"])
-        form.addRow("CEFR Level:", self.level_combo)
+        for value, label in LEVEL_MODE_OPTIONS:
+            self.level_combo.addItem(label, value)
+        form.addRow("German Difficulty Level:", self.level_combo)
 
-        self.theme_edit = QLineEdit()
-        self.theme_edit.setPlaceholderText("Leave blank for automatic rotating themes")
-        form.addRow("Theme override:", self.theme_edit)
+        # Searchable dropdown for 90+ built-in topics & sub-topics
+        self.theme_combo = QComboBox()
+        self.theme_combo.setEditable(True)
+        self.theme_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.theme_combo.addItem("Automatic (rotate everyday topics)", "")
+        all_themes = get_all_unique_themes()
+        for theme_name in all_themes:
+            self.theme_combo.addItem(theme_name, theme_name)
+        completer = QCompleter(all_themes, self.theme_combo)
+        completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        completer.setFilterMode(Qt.MatchFlag.MatchContains)
+        self.theme_combo.setCompleter(completer)
+        self.theme_combo.lineEdit().setPlaceholderText("Type to search topics, or leave Automatic...")
+        form.addRow("Topic / Theme:", self.theme_combo)
 
-        self.close_to_tray_cb = QCheckBox("Close window to system tray instead of quitting")
+        topic_note = QLabel(
+            f"<i>Search & pick from {len(all_themes)} everyday topics and sub-topics, "
+            "or leave on <b>Automatic</b> to rotate naturally.</i>"
+        )
+        topic_note.setWordWrap(True)
+        topic_note.setStyleSheet("color:#6E4730;font-size:11px;")
+        form.addRow("", topic_note)
+
+        self.close_to_tray_cb = QCheckBox("Keep running in the taskbar tray when I close the window")
         form.addRow("", self.close_to_tray_cb)
 
-        self.reminder_enabled_cb = QCheckBox("Enable daily study reminder notification")
+        self.reminder_enabled_cb = QCheckBox("Send me a daily study reminder notification")
         form.addRow("", self.reminder_enabled_cb)
 
         self.reminder_time_edit = QTimeEdit()
         self.reminder_time_edit.setDisplayFormat("HH:mm")
         form.addRow("Daily reminder time:", self.reminder_time_edit)
 
-        self.autostart_cb = QCheckBox("Start Wortschatz automatically with Windows")
+        self.autostart_cb = QCheckBox("Open the Wortschatz window automatically when I turn on Windows")
         form.addRow("", self.autostart_cb)
+
+        autostart_note = QLabel(
+            "<i>Even if this box is unticked, Wortschatz schedules a quiet background update "
+            "after midnight (00:00) so your fresh words and story are ready without auto-opening the window.</i>"
+        )
+        autostart_note.setWordWrap(True)
+        autostart_note.setStyleSheet("color:#6E4730;font-size:11px;")
+        form.addRow("", autostart_note)
 
         root.addLayout(form)
 
@@ -1452,19 +1491,18 @@ class SettingsPage(QWidget):
         save_btn.setObjectName("primaryBtn")
         save_btn.clicked.connect(self._on_save)
         save_row.addWidget(save_btn)
-        if self.on_test_notification is not None:
-            test_notif_btn = QPushButton("Test Notification")
-            test_notif_btn.clicked.connect(self.on_test_notification)
-            save_row.addWidget(test_notif_btn)
         save_row.addStretch(1)
         root.addLayout(save_row)
 
-        # API Key section
-        root.addWidget(QLabel("<h3>Gemini API Key (OS Keychain)</h3>"))
+        # Plain-English API Key card
+        key_card = _make_card_frame()
+        key_lay = QVBoxLayout(key_card)
+        key_lay.setSpacing(6)
+        key_lay.addWidget(QLabel("<b>Your Personal Gemini Key</b> <span style='color:#6E4730;'>(saved privately on this PC)</span>"))
         key_row = QHBoxLayout()
         self.api_key_edit = QLineEdit()
         self.api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.api_key_edit.setPlaceholderText("Paste new GEMINI_API_KEY to update keychain")
+        self.api_key_edit.setPlaceholderText("Paste your Gemini key here to save or replace it")
         key_row.addWidget(self.api_key_edit)
         save_key_btn = QPushButton("Save Key")
         save_key_btn.clicked.connect(self._on_save_key)
@@ -1472,36 +1510,73 @@ class SettingsPage(QWidget):
         clear_key_btn.clicked.connect(self._on_clear_key)
         key_row.addWidget(save_key_btn)
         key_row.addWidget(clear_key_btn)
-        root.addLayout(key_row)
+        key_lay.addLayout(key_row)
 
-        # Exports section
-        root.addWidget(QLabel("<h3>Export Vocabulary</h3>"))
+        key_help = QLabel(
+            "<b>What is this?</b> It connects Wortschatz to Google's free Gemini AI so it can create "
+            "your daily words and stories.<br>"
+            "<b>When to change it:</b> You only need to update this if your key stops working, was deleted, "
+            "or you want to switch Google accounts.<br>"
+            "<b>How to get a new one:</b> Visit <a href='https://aistudio.google.com/'>Google AI Studio</a>, "
+            "sign in, click <b>Get API key → Create API key</b>, paste it above, and click <b>Save Key</b>.<br>"
+            "<b>Privacy:</b> Stored encrypted inside Windows' built-in password vault — nobody else can see it."
+        )
+        key_help.setOpenExternalLinks(True)
+        key_help.setWordWrap(True)
+        key_help.setStyleSheet("color:#5C3824;font-size:12px;")
+        key_lay.addWidget(key_help)
+        root.addWidget(key_card)
+
+        # Plain-English Export card
+        exp_card = _make_card_frame()
+        exp_lay = QVBoxLayout(exp_card)
+        exp_lay.setSpacing(6)
+        exp_lay.addWidget(QLabel("<b>Save & Export Your Word List</b>"))
         exp_row = QHBoxLayout()
-        csv_btn = QPushButton("⬇ Export CSV...")
+        csv_btn = QPushButton("⬇ Save as Spreadsheet (CSV)")
         csv_btn.clicked.connect(self._on_export_csv)
-        anki_btn = QPushButton("⬇ Export Anki TSV...")
+        anki_btn = QPushButton("⬇ Save for Anki Flashcards (TSV)")
         anki_btn.clicked.connect(self._on_export_anki)
         exp_row.addWidget(csv_btn)
         exp_row.addWidget(anki_btn)
         exp_row.addStretch(1)
-        root.addLayout(exp_row)
+        exp_lay.addLayout(exp_row)
 
-        themes_lbl = QLabel(
-            "<br><b>Built-in themes:</b> "
-            + " | ".join(f"<b>{lvl}:</b> {', '.join(ts[:4])}..." for lvl, ts in THEMES_BY_LEVEL.items())
+        exp_help = QLabel(
+            "• <b>Spreadsheet (CSV):</b> Opens in Microsoft Excel or Google Sheets. "
+            "Great if you want to print your vocabulary, search it, or share it as a table.<br>"
+            "• <b>Anki Flashcards (TSV):</b> Made for the free <b>Anki</b> study app on phone or computer. "
+            "Open Anki, click <b>File → Import</b>, and pick this file to turn your words into Anki flashcards."
         )
-        themes_lbl.setWordWrap(True)
-        root.addWidget(themes_lbl)
+        exp_help.setWordWrap(True)
+        exp_help.setStyleSheet("color:#5C3824;font-size:12px;")
+        exp_lay.addWidget(exp_help)
+        root.addWidget(exp_card)
+
         root.addStretch(1)
 
     def refresh(self) -> None:
         s = get_all_settings(self.db_path)
         self.wps_spin.setValue(int(s.get("words_per_set", self.config.words_per_set)))
         self.days_spin.setValue(int(s.get("new_set_every_days", self.config.new_set_every_days)))
-        lvl = s.get("manual_level", "Auto (A2 → B1)")
-        idx = self.level_combo.findText(lvl)
-        self.level_combo.setCurrentIndex(idx if idx >= 0 else 0)
-        self.theme_edit.setText(s.get("theme_override", ""))
+
+        saved_lvl = s.get("manual_level", "auto_a2_b1")
+        idx = self.level_combo.findData(saved_lvl)
+        if idx < 0:
+            # Handle older saved values cleanly
+            idx = self.level_combo.findData("auto_a2_b1")
+        self.level_combo.setCurrentIndex(max(0, idx))
+
+        saved_theme = s.get("theme_override", "")
+        if saved_theme:
+            t_idx = self.theme_combo.findData(saved_theme)
+            if t_idx >= 0:
+                self.theme_combo.setCurrentIndex(t_idx)
+            else:
+                self.theme_combo.setEditText(saved_theme)
+        else:
+            self.theme_combo.setCurrentIndex(0)
+
         self.close_to_tray_cb.setChecked(s.get("close_to_tray", "1") == "1")
         self.reminder_enabled_cb.setChecked(s.get("daily_reminder_enabled", "1") == "1")
         t_str = s.get("daily_reminder_time", "19:00")
@@ -1513,16 +1588,18 @@ class SettingsPage(QWidget):
     def _on_save(self) -> None:
         set_setting(self.db_path, "words_per_set", str(self.wps_spin.value()))
         set_setting(self.db_path, "new_set_every_days", str(self.days_spin.value()))
-        lvl = self.level_combo.currentText()
-        if lvl.startswith("Auto"):
+
+        lvl_value = self.level_combo.currentData()
+        if lvl_value:
+            set_setting(self.db_path, "manual_level", str(lvl_value))
+        else:
             delete_setting(self.db_path, "manual_level")
-        else:
-            set_setting(self.db_path, "manual_level", lvl)
-        theme = self.theme_edit.text().strip()
-        if theme:
-            set_setting(self.db_path, "theme_override", theme)
-        else:
+
+        current_text = self.theme_combo.currentText().strip()
+        if not current_text or current_text.startswith("Automatic"):
             delete_setting(self.db_path, "theme_override")
+        else:
+            set_setting(self.db_path, "theme_override", current_text)
 
         set_setting(self.db_path, "close_to_tray", "1" if self.close_to_tray_cb.isChecked() else "0")
         set_setting(self.db_path, "daily_reminder_enabled", "1" if self.reminder_enabled_cb.isChecked() else "0")
@@ -1530,42 +1607,42 @@ class SettingsPage(QWidget):
         set_autostart(self.autostart_cb.isChecked())
 
         self.on_settings_saved()
-        QMessageBox.information(self, "Settings", "Settings saved.")
+        QMessageBox.information(self, "Settings", "Your settings have been saved!")
 
     def _on_save_key(self) -> None:
         key = self.api_key_edit.text().strip()
         if not key:
-            QMessageBox.warning(self, "API Key", "Please enter a non-empty API key.")
+            QMessageBox.warning(self, "Gemini Key", "Please paste a valid key first.")
             return
         if set_api_key(key):
             self.api_key_edit.clear()
             self.on_settings_saved()
-            QMessageBox.information(self, "API Key", "Gemini API key saved to OS keychain.")
+            QMessageBox.information(self, "Gemini Key", "Saved privately in Windows' password vault.")
         else:
-            QMessageBox.warning(self, "API Key", "Could not save API key to OS keychain.")
+            QMessageBox.warning(self, "Gemini Key", "Could not save your key. Please try again.")
 
     def _on_clear_key(self) -> None:
         clear_api_key()
         self.on_settings_saved()
-        QMessageBox.information(self, "API Key", "Gemini API key removed from OS keychain.")
+        QMessageBox.information(self, "Gemini Key", "Your saved key has been removed.")
 
     def _on_export_csv(self) -> None:
         words = get_all_words(self.db_path)
         if not words:
-            QMessageBox.information(self, "Export", "Generate at least one set before exporting.")
+            QMessageBox.information(self, "Export", "Learn your first set of words before exporting.")
             return
-        path, _ = QFileDialog.getSaveFileName(self, "Save CSV", "wortschatz_vocabulary.csv", "CSV Files (*.csv)")
+        path, _ = QFileDialog.getSaveFileName(self, "Save Spreadsheet (CSV)", "wortschatz_vocabulary.csv", "CSV Files (*.csv)")
         if path:
             sets_by_id: dict[int, VocabSet] = {s.id: s for s in get_all_sets(self.db_path)}
             Path(path).write_text(export_csv(words, sets_by_id), encoding="utf-8")
-            QMessageBox.information(self, "Export", f"Saved CSV to {path}")
+            QMessageBox.information(self, "Export", f"Saved spreadsheet to:\n{path}")
 
     def _on_export_anki(self) -> None:
         words = get_all_words(self.db_path)
         if not words:
-            QMessageBox.information(self, "Export", "Generate at least one set before exporting.")
+            QMessageBox.information(self, "Export", "Learn your first set of words before exporting.")
             return
-        path, _ = QFileDialog.getSaveFileName(self, "Save Anki TSV", "wortschatz_anki.tsv", "TSV Files (*.tsv *.txt)")
+        path, _ = QFileDialog.getSaveFileName(self, "Save Anki Flashcards (TSV)", "wortschatz_anki.tsv", "TSV Files (*.tsv *.txt)")
         if path:
             Path(path).write_text(export_anki_tsv(words), encoding="utf-8")
-            QMessageBox.information(self, "Export", f"Saved Anki TSV to {path}")
+            QMessageBox.information(self, "Export", f"Saved Anki file to:\n{path}")

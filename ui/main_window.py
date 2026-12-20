@@ -42,11 +42,12 @@ from core.db import (
 )
 from core.generator import generate_daily_story, generate_new_set
 from core.scheduler import gauge_level_from_performance, get_schedule_state, get_theme_for_set, get_today
-from ui.pages import FlashcardsPage, HistoryPage, RecapPage, SettingsPage, StoriesPage, TestPage, TodayPage
+from ui.pages import FlashcardsPage, HistoryPage, SettingsPage, StoriesPage, TestPage, TodayPage
 from ui.storage import (
     get_api_key,
     get_app_db_path,
     migrate_legacy_db,
+    register_midnight_refresh_task,
     set_api_key,
 )
 from ui.theme import BROWN_PIXEL_STYLESHEET, load_pixel_pixmap
@@ -189,7 +190,7 @@ class MainWindow(QMainWindow):
 
         self.sidebar = QListWidget()
         self.sidebar.setObjectName("sidebar")
-        self.sidebar.addItems(["Today", "Stories", "Flashcards", "Recap", "Test", "History", "Settings"])
+        self.sidebar.addItems(["Today", "Stories", "Flashcards", "Test", "History", "Settings"])
         sidebar_vbox.addWidget(self.sidebar, 1)
 
         main_layout.addWidget(sidebar_panel)
@@ -213,20 +214,17 @@ class MainWindow(QMainWindow):
             thread_pool=self.thread_pool,
         )
         self.flashcards_page = FlashcardsPage(self.config, self.db_path, on_data_changed=self._refresh_all_pages)
-        self.recap_page = RecapPage(self.config, self.db_path, on_data_changed=self._refresh_all_pages)
         self.test_page = TestPage(self.config, self.db_path, on_data_changed=self._refresh_all_pages)
         self.history_page = HistoryPage(self.config, self.db_path)
         self.settings_page = SettingsPage(
             self.config,
             self.db_path,
             on_settings_saved=self._refresh_all_pages,
-            on_test_notification=self._send_test_notification,
         )
 
         self.stack.addWidget(self.today_page)
         self.stack.addWidget(self.stories_page)
         self.stack.addWidget(self.flashcards_page)
-        self.stack.addWidget(self.recap_page)
         self.stack.addWidget(self.test_page)
         self.stack.addWidget(self.history_page)
         self.stack.addWidget(self.settings_page)
@@ -239,6 +237,9 @@ class MainWindow(QMainWindow):
 
         if prompt_for_key and not self._current_api_key():
             self._prompt_first_run_key()
+
+        if prompt_for_key:
+            register_midnight_refresh_task()
 
         self._refresh_all_pages()
 
@@ -291,7 +292,6 @@ class MainWindow(QMainWindow):
         self.today_page.refresh()
         self.stories_page.refresh()
         self.flashcards_page.refresh()
-        self.recap_page.refresh()
         self.history_page.refresh()
         self.settings_page.refresh()
         self._check_notifications()

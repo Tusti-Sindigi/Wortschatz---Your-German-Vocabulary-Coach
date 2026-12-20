@@ -58,14 +58,16 @@ jobs:
           files: release\Wortschatz-*.zip
           generate_release_notes: true
           body: |
-            ## Wortschatz for Windows 10 / 11
+            ## Wortschatz — Your German Vocabulary Coach (Windows 10 / 11)
 
-            > **Note:** Wortschatz is **Windows-only**. No personal data or API keys are stored on GitHub — on first launch you will be guided to paste your own free Gemini API key, stored encrypted in **Windows Credential Manager**.
+            Learn **5 new German words** and read a **fresh short story** every day with natural German audio, clickable flashcards, and smart quizzes.
 
-            ### Easy Setup (Recommended — works with Windows 11 Smart App Control)
-            1. Download **Source code (zip)** below and extract it anywhere.
-            2. Double-click **`install.bat`** — it automatically installs dependencies, creates your **Wortschatz** Desktop icon, and opens the app.
+            > **Windows 10 / 11 only.** Nothing personal is stored on GitHub — on first launch you'll be guided to paste your own free Google Gemini key, saved privately in Windows' built-in encrypted password vault.
 
-            ### Standalone Executable (No Python required)
+            ### Easiest Install *(Recommended — works with Windows 11 Smart App Control)*
+            1. Download **Source code (zip)** below and extract it.
+            2. Double-click **`install.bat`** — it sets up everything, adds the **Wortschatz** icon to your Desktop, and opens the app.
+
+            ### Ready-Made Zip *(No Python required)*
             1. Download **`Wortschatz-${{ github.ref_name }}-windows.zip`** below and extract it.
-            2. Double-click **`Wortschatz.exe`**. *(If Windows SmartScreen or Smart App Control blocks the unsigned executable, use the recommended `install.bat` method above.)*
+            2. Double-click **`Wortschatz.exe`**. *(If Windows Smart App Control blocks it, use the recommended `install.bat` option above.)*

@@ -200,7 +200,38 @@ QProgressBar::chunk {
 
 QCheckBox, QRadioButton {
     color: #2B1810;
-    spacing: 6px;
+    spacing: 8px;
+    font-weight: 500;
+}
+
+QRadioButton::indicator {
+    width: 16px;
+    height: 16px;
+    border-radius: 9px;
+    border: 2px solid #5C3824;
+    background-color: #FFFDF9;
+}
+
+QRadioButton::indicator:hover {
+    border: 2px solid #8B4513;
+}
+
+QRadioButton::indicator:checked {
+    background-color: #3B2314;
+    border: 2px solid #3B2314;
+}
+
+QCheckBox::indicator {
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
+    border: 2px solid #5C3824;
+    background-color: #FFFDF9;
+}
+
+QCheckBox::indicator:checked {
+    background-color: #3B2314;
+    border: 2px solid #3B2314;
 }
 
 QMessageBox {

@@ -84,18 +84,49 @@ def get_level_for_set(
     return CEFR_LEVELS[target_idx]
 
 
+_AUTO_PAIR_MAP = {
+    "auto_a1_a2": ("A1", "A2"),
+    "auto_a2_b1": ("A2", "B1"),
+    "auto_b1_b2": ("B1", "B2"),
+}
+
+
 def gauge_level_from_performance(
     word_stats: list[dict],
     covered_words_count: int,
     manual_level: Optional[str] = None,
     base_level: str = "A2",
 ) -> tuple[str, str]:
-    """Gauge A2 vs B1 level from quiz accuracy, Leitner mastery, and words covered."""
-    if manual_level and manual_level.upper() in {"A2", "B1"}:
-        lvl = manual_level.upper()
-        return lvl, f"Manual setting ({lvl})"
+    """Gauge level from quiz accuracy, Leitner mastery, and words covered.
 
-    start_lvl = base_level.upper() if base_level.upper() in {"A2", "B1"} else "A2"
+    Supports fixed levels ('A1', 'A2', 'B1', 'B2') as well as auto-progression
+    modes ('auto_a1_a2', 'auto_a2_b1', 'auto_b1_b2').
+    """
+    if manual_level:
+        key = manual_level.strip()
+        upper = key.upper()
+        if upper in {"A1", "A2", "B1", "B2"}:
+            return upper, f"Locked at {upper}"
+        if key.lower() in _AUTO_PAIR_MAP:
+            low_lvl, high_lvl = _AUTO_PAIR_MAP[key.lower()]
+            total_attempts = sum(int(s.get("quiz_attempts", 0)) for s in word_stats)
+            total_correct = sum(int(s.get("quiz_correct", 0)) for s in word_stats)
+            accuracy = (total_correct / total_attempts) if total_attempts else 0.0
+            avg_box = (
+                sum(int(s.get("box", 1)) for s in word_stats) / len(word_stats)
+                if word_stats
+                else 1.0
+            )
+            if covered_words_count >= 30 and total_attempts >= 15 and accuracy >= 0.80:
+                return high_lvl, f"Promoted to {high_lvl} ({covered_words_count} words · {accuracy:.0%} accuracy)"
+            if covered_words_count >= 25 and avg_box >= 2.5:
+                return high_lvl, f"Promoted to {high_lvl} ({covered_words_count} words · avg box {avg_box:.1f})"
+            if total_attempts > 0:
+                return low_lvl, f"{low_lvl} → {high_lvl} ({covered_words_count} words · {accuracy:.0%} accuracy)"
+            return low_lvl, f"{low_lvl} → {high_lvl} ({covered_words_count} words covered)"
+
+    # Default auto mode based on configured base_level
+    start_lvl = base_level.upper() if base_level.upper() in {"A1", "A2", "B1", "B2"} else "A2"
     total_attempts = sum(int(s.get("quiz_attempts", 0)) for s in word_stats)
     total_correct = sum(int(s.get("quiz_correct", 0)) for s in word_stats)
     accuracy = (total_correct / total_attempts) if total_attempts else 0.0
@@ -105,20 +136,17 @@ def gauge_level_from_performance(
         else 1.0
     )
 
-    if start_lvl == "B1":
-        if total_attempts >= 20 and accuracy < 0.50:
-            return "A2", f"Stepped to A2 for review ({accuracy:.0%} accuracy across {total_attempts} answers)"
-        return "B1", f"B1 ({covered_words_count} words covered · {accuracy:.0%} accuracy)"
-
-    # Auto-promote A2 -> B1 based on real performance & coverage
-    if covered_words_count >= 30 and total_attempts >= 15 and accuracy >= 0.80:
-        return "B1", f"Promoted to B1 ({covered_words_count} words · {accuracy:.0%} accuracy)"
-    if covered_words_count >= 25 and avg_box >= 2.5:
-        return "B1", f"Promoted to B1 ({covered_words_count} words · avg box {avg_box:.1f})"
+    pair_next = {"A1": "A2", "A2": "B1", "B1": "B2", "B2": "B2"}
+    next_lvl = pair_next[start_lvl]
+    if start_lvl != next_lvl:
+        if covered_words_count >= 30 and total_attempts >= 15 and accuracy >= 0.80:
+            return next_lvl, f"Promoted to {next_lvl} ({covered_words_count} words · {accuracy:.0%} accuracy)"
+        if covered_words_count >= 25 and avg_box >= 2.5:
+            return next_lvl, f"Promoted to {next_lvl} ({covered_words_count} words · avg box {avg_box:.1f})"
 
     if total_attempts > 0:
-        return "A2", f"A2 ({covered_words_count} words · {accuracy:.0%} accuracy)"
-    return "A2", f"A2 ({covered_words_count} words covered)"
+        return start_lvl, f"{start_lvl} ({covered_words_count} words · {accuracy:.0%} accuracy)"
+    return start_lvl, f"{start_lvl} ({covered_words_count} words covered)"
 
 
 def get_theme_for_set(

@@ -6,11 +6,19 @@ import ctypes
 import sys
 from pathlib import Path
 
-from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QApplication
-
 from core.config import load_config
-from ui.main_window import MainWindow
+from core.db import (
+    get_all_settings,
+    get_latest_set,
+    get_story_by_date,
+    get_word_accuracy_stats,
+    get_words_for_set,
+    init_db,
+    prune_old_stories,
+)
+from core.generator import generate_daily_story, generate_new_set
+from core.scheduler import gauge_level_from_performance, get_schedule_state, get_theme_for_set, get_today
+from ui.storage import get_api_key, get_app_db_path, migrate_legacy_db
 
 
 def _resource_path(relative: str) -> Path:
@@ -18,7 +26,86 @@ def _resource_path(relative: str) -> Path:
     return base / relative
 
 
+def run_silent_background_refresh() -> int:
+    """Refresh today's 5 words and daily story silently without opening a window."""
+    config = load_config()
+    db_path = get_app_db_path(config.db_path)
+    migrate_legacy_db(Path("wortschatz.db"), db_path)
+    init_db(db_path)
+
+    api_key = get_api_key(env_fallback=config.gemini_api_key)
+    if not api_key:
+        return 0
+
+    today = get_today(config.timezone, config.app_today)
+    s = get_all_settings(db_path)
+    every_days = int(s.get("new_set_every_days", config.new_set_every_days))
+    words_per_set = int(s.get("words_per_set", config.words_per_set))
+    manual_level = s.get("manual_level")
+    theme_override = s.get("theme_override")
+
+    latest_set = get_latest_set(db_path)
+    schedule = get_schedule_state(latest_set, today, every_days)
+    word_stats = get_word_accuracy_stats(db_path)
+    level, _ = gauge_level_from_performance(
+        word_stats=word_stats,
+        covered_words_count=len(word_stats),
+        manual_level=manual_level,
+        base_level=config.start_level,
+    )
+
+    if schedule.is_unlocked:
+        theme = get_theme_for_set(schedule.next_set_number, level, theme_override=theme_override)
+        generate_new_set(
+            db_path=db_path,
+            api_key=api_key,
+            model_id=config.gemini_model,
+            set_number=schedule.next_set_number,
+            level=level,
+            theme=theme,
+            words_per_set=words_per_set,
+            today=today,
+        )
+
+    prune_old_stories(db_path, keep_date=today)
+    if get_story_by_date(db_path, today) is None:
+        latest_set = get_latest_set(db_path)
+        if latest_set is not None:
+            today_objs = get_words_for_set(db_path, latest_set.id)
+            today_words = [
+                f"{w.article} {w.lemma}" if w.article else w.lemma
+                for w in today_objs
+            ]
+            today_ids = {w.id for w in today_objs}
+            all_stats = get_word_accuracy_stats(db_path)
+            past_words = [
+                f"{w['article']} {w['lemma']}" if w["article"] else w["lemma"]
+                for w in all_stats
+                if w["id"] not in today_ids
+            ][:20]
+            generate_daily_story(
+                db_path=db_path,
+                api_key=api_key,
+                model_id=config.gemini_model,
+                level=level,
+                today=today,
+                today_words=today_words,
+                past_words=past_words,
+            )
+    return 0
+
+
 def main() -> int:
+    if "--background-refresh" in sys.argv:
+        try:
+            return run_silent_background_refresh()
+        except Exception:
+            return 1
+
+    from PySide6.QtGui import QIcon
+    from PySide6.QtWidgets import QApplication
+    from ui.main_window import MainWindow
+
     # Give the app its own Windows taskbar identity & icon instead of Python's
     if sys.platform == "win32":
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Wortschatz.GermanVocab.App")

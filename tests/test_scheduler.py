@@ -65,5 +65,5 @@ def test_level_auto_advances_and_supports_override():
     assert get_level_for_set(20, "A1", 20) == "A1"
     assert get_level_for_set(21, "A1", 20) == "A2"
     assert get_level_for_set(41, "A1", 20) == "B1"
-    assert get_level_for_set(100, "A1", 20) == "B1"
+    assert get_level_for_set(100, "A1", 20) == "B2"
     assert get_level_for_set(1, "A1", 20, manual_level="B1") == "B1"
