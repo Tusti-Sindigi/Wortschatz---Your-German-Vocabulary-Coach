@@ -133,7 +133,7 @@ THEMES_BY_LEVEL: dict[str, list[str]] = {
 
 
 def get_all_unique_themes() -> list[str]:
-    """Return all built-in themes across all levels without duplicates."""
+    """Return all built-in themes across all levels, deduplicated and sorted A-Z."""
     seen: set[str] = set()
     result: list[str] = []
     for themes in THEMES_BY_LEVEL.values():
@@ -141,7 +141,7 @@ def get_all_unique_themes() -> list[str]:
             if t not in seen:
                 seen.add(t)
                 result.append(t)
-    return result
+    return sorted(result, key=str.casefold)
 
 
 @dataclass(frozen=True)

@@ -351,12 +351,6 @@ class MainWindow(QMainWindow):
         if not self._force_quit and close_to_tray and self.tray and self.tray.isVisible():
             event.ignore()
             self.hide()
-            self.tray.showMessage(
-                "Wortschatz",
-                "Wortschatz is still running in the system tray.",
-                QSystemTrayIcon.MessageIcon.Information,
-                2500,
-            )
             return
         super().closeEvent(event)
 

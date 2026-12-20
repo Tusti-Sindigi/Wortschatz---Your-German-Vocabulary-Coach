@@ -525,6 +525,13 @@ class TodayPage(QWidget):
         schedule = get_schedule_state(latest_set, today, every_days)
 
         _clear_layout(self.stats_row)
+        word_stats = get_word_accuracy_stats(self.db_path)
+        active_level, level_reason = gauge_level_from_performance(
+            word_stats=word_stats,
+            covered_words_count=len(word_stats),
+            manual_level=manual_level,
+            base_level=self.config.start_level,
+        )
         if schedule.current_set is None:
             self.meta_lbl.setText("Welcome to <b>Wortschatz</b>! Generate your first words to begin.")
         else:
@@ -533,7 +540,9 @@ class TodayPage(QWidget):
             first_start = all_sets[-1].start_date if all_sets else cs.start_date
             journey_day = max(1, (today - first_start).days + 1)
             unlock_txt = "Unlocked!" if schedule.is_unlocked else f"In {schedule.days_until_unlock}d"
-            self.stats_row.addWidget(_make_stat_card("Level", cs.cefr))
+            level_card = _make_stat_card("Level", active_level)
+            level_card.setToolTip(level_reason)
+            self.stats_row.addWidget(level_card)
             self.stats_row.addWidget(_make_stat_card("Day", f"Day {journey_day}"))
             self.stats_row.addWidget(_make_stat_card("Next Words", unlock_txt))
             self.meta_lbl.setText(f"Theme: <b>{cs.theme}</b> &nbsp;·&nbsp; Started: {cs.start_date.strftime('%d/%m/%Y')}")
@@ -1446,9 +1455,10 @@ class SettingsPage(QWidget):
         self.theme_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.theme_combo.addItem("Automatic (rotate everyday topics)", "")
         all_themes = get_all_unique_themes()
-        for theme_name in all_themes:
-            self.theme_combo.addItem(theme_name, theme_name)
-        completer = QCompleter(all_themes, self.theme_combo)
+        display_themes = [t[:1].upper() + t[1:] for t in all_themes]
+        for raw_name, disp_name in zip(all_themes, display_themes):
+            self.theme_combo.addItem(disp_name, raw_name)
+        completer = QCompleter(display_themes, self.theme_combo)
         completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         completer.setFilterMode(Qt.MatchFlag.MatchContains)
         self.theme_combo.setCompleter(completer)
