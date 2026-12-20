@@ -528,9 +528,12 @@ class TodayPage(QWidget):
             self.meta_lbl.setText("Welcome to <b>Wortschatz</b>! Generate your first words to begin.")
         else:
             cs = schedule.current_set
+            all_sets = get_all_sets(self.db_path)
+            first_start = all_sets[-1].start_date if all_sets else cs.start_date
+            journey_day = max(1, (today - first_start).days + 1)
             unlock_txt = "Unlocked!" if schedule.is_unlocked else f"In {schedule.days_until_unlock}d"
             self.stats_row.addWidget(_make_stat_card("Level", cs.cefr))
-            self.stats_row.addWidget(_make_stat_card("Day", f"Day {schedule.day_number}"))
+            self.stats_row.addWidget(_make_stat_card("Day", f"Day {journey_day}"))
             self.stats_row.addWidget(_make_stat_card("Next Words", unlock_txt))
             self.meta_lbl.setText(f"Theme: <b>{cs.theme}</b> &nbsp;·&nbsp; Started: {cs.start_date.isoformat()}")
 
