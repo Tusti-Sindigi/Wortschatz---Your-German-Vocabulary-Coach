@@ -15,6 +15,7 @@ $ErrorActionPreference = "Stop"
     --add-data "assets;assets" `
     --hidden-import keyring.backends.Windows `
     --hidden-import edge_tts `
+    --collect-data tzdata `
     main.py
 
 New-Item -ItemType Directory -Force -Path release | Out-Null

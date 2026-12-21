@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import sys
-from datetime import datetime
+from datetime import datetime, timezone as dt_timezone
 from pathlib import Path
 from typing import Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -486,8 +486,8 @@ class MainWindow(QMainWindow):
             target_hhmm = s.get("daily_reminder_time", "19:00")
             try:
                 tz = ZoneInfo(self.config.timezone)
-            except ZoneInfoNotFoundError:
-                tz = ZoneInfo("UTC")
+            except (ZoneInfoNotFoundError, Exception):
+                tz = dt_timezone.utc
             now_local = datetime.now(tz)
             if (
                 self._last_reminder_date != today_iso

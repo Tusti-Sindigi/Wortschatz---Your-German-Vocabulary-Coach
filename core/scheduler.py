@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone as dt_timezone
 from typing import Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -30,8 +30,11 @@ def get_today(timezone_name: str, app_today: Optional[str] = None) -> date:
         return date.fromisoformat(app_today.strip())
     try:
         tz = ZoneInfo(timezone_name)
-    except ZoneInfoNotFoundError:
-        tz = ZoneInfo("UTC")
+    except (ZoneInfoNotFoundError, Exception):
+        try:
+            tz = ZoneInfo("UTC")
+        except (ZoneInfoNotFoundError, Exception):
+            tz = dt_timezone.utc
     return datetime.now(tz).date()
 
 
