@@ -532,6 +532,16 @@ class TodayPage(QWidget):
             manual_level=manual_level,
             base_level=self.config.start_level,
         )
+        transition_labels = {
+            "auto_a1_a2": "A1 → A2",
+            "auto_a2_b1": "A2 → B1",
+            "auto_b1_b2": "B1 → B2",
+        }
+        level_display = (
+            transition_labels[manual_level.lower()]
+            if manual_level and manual_level.lower() in transition_labels
+            else active_level
+        )
         if schedule.current_set is None:
             self.meta_lbl.setText("Welcome to <b>Wortschatz</b>! Generate your first words to begin.")
         else:
@@ -540,12 +550,12 @@ class TodayPage(QWidget):
             first_start = all_sets[-1].start_date if all_sets else cs.start_date
             journey_day = max(1, (today - first_start).days + 1)
             unlock_txt = "Unlocked!" if schedule.is_unlocked else f"In {schedule.days_until_unlock}d"
-            level_card = _make_stat_card("Level", active_level)
+            level_card = _make_stat_card("Level", level_display)
             level_card.setToolTip(level_reason)
             self.stats_row.addWidget(level_card)
             self.stats_row.addWidget(_make_stat_card("Day", f"Day {journey_day}"))
             self.stats_row.addWidget(_make_stat_card("Next Words", unlock_txt))
-            self.meta_lbl.setText(f"Theme: <b>{cs.theme}</b> &nbsp;·&nbsp; Started: {cs.start_date.strftime('%d/%m/%Y')}")
+            self.meta_lbl.setText(f"Theme: <b>{cs.theme}</b> &nbsp;·&nbsp; Date: {cs.start_date.strftime('%d/%m/%Y')}")
 
         if schedule.is_unlocked:
             next_num = schedule.next_set_number
@@ -1392,10 +1402,37 @@ class HistoryPage(QWidget):
             return
 
         stats_by_id = {s["id"]: s for s in stats}
+        first_start = all_sets[-1].start_date
         for s in all_sets:
+            day_num = max(1, (s.start_date - first_start).days + 1)
+            date_str = s.start_date.strftime("%d/%m/%Y")
             card = _make_card_frame()
             cl = QVBoxLayout(card)
-            cl.addWidget(QLabel(f"<b>{s.cefr} · {s.theme}</b> (Started {s.start_date.strftime('%d/%m/%Y')})"))
+            cl.setSpacing(6)
+            header_bar = QHBoxLayout()
+            header_bar.setContentsMargins(0, 0, 0, 4)
+            header_bar.setSpacing(12)
+
+            day_lbl = QLabel(
+                f"<span style='font-size:15px;font-weight:bold;color:#3B2314;'>Day {day_num}</span>"
+                f" &nbsp;&nbsp;<span style='font-size:12px;color:#8B6B4E;'>{date_str}</span>"
+            )
+            day_lbl.setStyleSheet("background:transparent;border:none;")
+            header_bar.addWidget(day_lbl)
+
+            header_bar.addStretch(1)
+
+            meta_lbl = QLabel(f"{s.cefr}  ·  {s.theme.capitalize()}")
+            meta_lbl.setStyleSheet(
+                "background:transparent;border:none;color:#6E4730;font-weight:bold;font-size:12px;"
+            )
+            header_bar.addWidget(meta_lbl)
+            cl.addLayout(header_bar)
+
+            divider = QFrame()
+            divider.setFrameShape(QFrame.Shape.HLine)
+            divider.setStyleSheet("background:#E2D1BE;max-height:1px;border:none;margin:0 0 6px 0;")
+            cl.addWidget(divider)
             for w in get_words_for_set(self.db_path, s.id):
                 row = stats_by_id.get(w.id, {})
                 att = row.get("quiz_attempts", 0)
