@@ -57,6 +57,7 @@ class GermanSpeechHelper(QObject):
         super().__init__()
         self._language = language if language in NEURAL_VOICES else "German"
         self._tts: Optional[QTextToSpeech] = None
+        self._tts_checked = False
         self._german_voice: Optional[QVoice] = None
         self._player = None
         self._audio_output = None
@@ -65,6 +66,11 @@ class GermanSpeechHelper(QObject):
         self._thread_pool = QThreadPool.globalInstance()
         self._active_workers: list[FunctionWorker] = []
 
+    def _ensure_tts_init(self) -> None:
+        """Lazily initialize QtTextToSpeech only when audio is actually requested."""
+        if self._tts_checked:
+            return
+        self._tts_checked = True
         try:
             tts = QTextToSpeech()
             if tts.state() != QTextToSpeech.State.Error:
@@ -215,8 +221,9 @@ class GermanSpeechHelper(QObject):
         pronunciation_hint: str,
         on_status: Optional[Callable[[bool, str], None]] = None,
     ) -> tuple[bool, str]:
-        """Speak German text natively: offline Windows de-DE voice first, else edge-tts neural."""
-        # 1. Instant offline Windows German voice if installed
+        """Speak text natively: offline Windows voice first, else edge-tts neural."""
+        self._ensure_tts_init()
+        # 1. Instant offline Windows voice if installed
         if self._tts is not None and self.has_german_voice() and self._german_voice is not None:
             try:
                 self._tts.stop()

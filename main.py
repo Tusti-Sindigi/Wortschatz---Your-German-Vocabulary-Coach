@@ -111,9 +111,9 @@ def main() -> int:
         except Exception:
             return 1
 
-    from PySide6.QtGui import QIcon
-    from PySide6.QtWidgets import QApplication
-    from ui.main_window import MainWindow
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QColor, QIcon, QPixmap
+    from PySide6.QtWidgets import QApplication, QSplashScreen
 
     # Give the app its own Windows taskbar identity & icon instead of Python's
     if sys.platform == "win32":
@@ -124,12 +124,28 @@ def main() -> int:
     app.setOrganizationName("Tusti Sindigi")
     app.setDesktopFileName("Wortschatz")
 
-    config = load_config()
     icon_path = _resource_path("assets/wortschatz.ico")
     if icon_path.exists():
         app.setWindowIcon(QIcon(str(icon_path)))
+
+    # Show instant cozy brown splash screen so the user knows the app is starting
+    splash_pix = QPixmap(340, 200)
+    splash_pix.fill(QColor("#3B2314"))
+    splash = QSplashScreen(splash_pix, Qt.WindowType.WindowStaysOnTopHint)
+    splash.showMessage(
+        "Wortschatz\nStarting up...",
+        Qt.AlignmentFlag.AlignCenter,
+        QColor("#F5D061"),
+    )
+    splash.show()
+    app.processEvents()
+
+    from ui.main_window import MainWindow
+
+    config = load_config()
     window = MainWindow(config=config, icon_path=icon_path)
     window.show()
+    splash.finish(window)
     return app.exec()
 
 

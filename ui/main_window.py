@@ -359,13 +359,16 @@ class MainWindow(QMainWindow):
         self._setup_tray()
         self._setup_timers()
 
-        if prompt_for_key and not self._current_api_key():
-            self._prompt_first_run_key()
-
         if prompt_for_key:
-            register_midnight_refresh_task()
+            # Register midnight refresh task in background so startup is instant
+            self._task_worker = FunctionWorker(register_midnight_refresh_task)
+            self.thread_pool.start(self._task_worker)
 
         self._refresh_all_pages()
+
+        if prompt_for_key and not self._current_api_key():
+            # Show setup wizard immediately after the main window paints
+            QTimer.singleShot(0, self._prompt_first_run_key)
 
     def _apply_titlebar_theme(self) -> None:
         """Tint the native Windows 11 title bar to match the espresso sidebar (#3B2314)."""
