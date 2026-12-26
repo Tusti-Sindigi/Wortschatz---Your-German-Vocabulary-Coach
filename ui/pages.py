@@ -1479,11 +1479,13 @@ class SettingsPage(QWidget):
         config: AppConfig,
         db_path: Path,
         on_settings_saved: Callable[[], None],
+        on_check_updates: Optional[Callable[[], None]] = None,
     ) -> None:
         super().__init__()
         self.config = config
         self.db_path = db_path
         self.on_settings_saved = on_settings_saved
+        self.on_check_updates = on_check_updates
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -1639,6 +1641,23 @@ class SettingsPage(QWidget):
         exp_help.setStyleSheet("color:#5C3824;font-size:12px;")
         exp_lay.addWidget(exp_help)
         root.addWidget(exp_card)
+
+        # Updates card
+        from core.updater import APP_VERSION
+        upd_card = _make_card_frame()
+        upd_lay = QHBoxLayout(upd_card)
+        upd_lay.addWidget(
+            QLabel(
+                f"<b>App Version:</b> v{APP_VERSION} &nbsp;·&nbsp; "
+                "<span style='color:#6E4730;'>Updating keeps all your progress and saved key.</span>"
+            ),
+            1,
+        )
+        if self.on_check_updates is not None:
+            upd_btn = QPushButton("Check for Updates")
+            upd_btn.clicked.connect(self.on_check_updates)
+            upd_lay.addWidget(upd_btn)
+        root.addWidget(upd_card)
 
         root.addStretch(1)
 

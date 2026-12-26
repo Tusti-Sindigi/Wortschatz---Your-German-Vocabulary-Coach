@@ -44,6 +44,7 @@ from core.db import (
 )
 from core.generator import generate_daily_story, generate_new_set, verify_api_key
 from core.scheduler import gauge_level_from_performance, get_schedule_state, get_theme_for_set, get_today
+from core.updater import UpdateInfo, apply_in_place_update, check_for_update
 from ui.pages import FlashcardsPage, HistoryPage, SettingsPage, StoriesPage, TestPage, TodayPage
 from ui.storage import (
     get_api_key,
@@ -344,6 +345,7 @@ class MainWindow(QMainWindow):
             self.config,
             self.db_path,
             on_settings_saved=self._refresh_all_pages,
+            on_check_updates=self._manual_check_for_updates,
         )
 
         self.stack.addWidget(self.today_page)
@@ -360,9 +362,10 @@ class MainWindow(QMainWindow):
         self._setup_timers()
 
         if prompt_for_key:
-            # Register midnight refresh task in background so startup is instant
+            # Register midnight refresh task + check for app updates in background (non-blocking)
             self._task_worker = FunctionWorker(register_midnight_refresh_task)
             self.thread_pool.start(self._task_worker)
+            self._check_for_updates_async(manual=False)
 
         self._refresh_all_pages()
 
@@ -389,6 +392,50 @@ class MainWindow(QMainWindow):
 
     def _current_api_key(self) -> str:
         return get_api_key(env_fallback=self.config.gemini_api_key)
+
+    def _manual_check_for_updates(self) -> None:
+        self._check_for_updates_async(manual=True)
+
+    def _check_for_updates_async(self, manual: bool = False) -> None:
+        worker = FunctionWorker(check_for_update)
+        worker.signals.finished.connect(lambda info: self._on_update_checked(worker, info, manual))
+        worker.signals.error.connect(lambda _err: self._on_update_checked(worker, None, manual))
+        self._bg_workers.append(worker)
+        self.thread_pool.start(worker)
+
+    def _on_update_checked(self, worker: FunctionWorker, info: Optional[UpdateInfo], manual: bool) -> None:
+        if worker in self._bg_workers:
+            self._bg_workers.remove(worker)
+        if info is None:
+            if manual:
+                QMessageBox.information(self, "Wortschatz", "You're already on the latest version!")
+            return
+        reply = QMessageBox.question(
+            self,
+            "Update Available",
+            f"A new version of Wortschatz (<b>{info.tag_name}</b>) is available!<br><br>"
+            "Update now? Your saved words, history, settings, and Google code will stay completely safe.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+        up_worker = FunctionWorker(apply_in_place_update, info)
+        up_worker.signals.finished.connect(lambda res: self._on_update_applied(up_worker, info, res))
+        up_worker.signals.error.connect(lambda err: self._on_update_applied(up_worker, info, (False, err, False)))
+        self._bg_workers.append(up_worker)
+        self.thread_pool.start(up_worker)
+
+    def _on_update_applied(self, worker: FunctionWorker, info: UpdateInfo, res: tuple[bool, str, bool]) -> None:
+        if worker in self._bg_workers:
+            self._bg_workers.remove(worker)
+        ok, msg, should_quit = res
+        if not ok:
+            QMessageBox.warning(self, "Update", msg)
+            QDesktopServices.openUrl(QUrl(info.release_url))
+            return
+        QMessageBox.information(self, "Update", msg)
+        if should_quit:
+            self._quit_app()
 
     def _prompt_first_run_key(self) -> None:
         dlg = ApiKeyDialog(self)
