@@ -521,22 +521,32 @@ class MainWindow(QMainWindow):
         self.activateWindow()
         self.raise_()
 
-    def _quit_app(self) -> None:
+    def _shutdown_cleanly(self) -> None:
+        """Stop audio, timers, tray icon, and queued background work immediately."""
         self.tts.stop()
-        self._force_quit = True
+        if hasattr(self, "_timer"):
+            self._timer.stop()
+        self.thread_pool.clear()
         if self.tray:
             self.tray.hide()
+
+    def _quit_app(self) -> None:
+        self._force_quit = True
+        self._shutdown_cleanly()
         QApplication.quit()
 
     def closeEvent(self, event: QCloseEvent) -> None:
-        self.tts.stop()
         s = get_all_settings(self.db_path)
-        close_to_tray = s.get("close_to_tray", "1") == "1"
+        close_to_tray = s.get("close_to_tray", "0") == "1"
         if not self._force_quit and close_to_tray and self.tray and self.tray.isVisible():
+            self.tts.stop()
             event.ignore()
             self.hide()
             return
-        super().closeEvent(event)
+        self._force_quit = True
+        self._shutdown_cleanly()
+        event.accept()
+        QApplication.quit()
 
     def _setup_timers(self) -> None:
         self._timer = QTimer(self)

@@ -1686,7 +1686,7 @@ class SettingsPage(QWidget):
         else:
             self.theme_combo.setCurrentIndex(0)
 
-        self.close_to_tray_cb.setChecked(s.get("close_to_tray", "1") == "1")
+        self.close_to_tray_cb.setChecked(s.get("close_to_tray", "0") == "1")
         self.reminder_enabled_cb.setChecked(s.get("daily_reminder_enabled", "1") == "1")
         t_str = s.get("daily_reminder_time", "19:00")
         parts = t_str.split(":")
