@@ -88,80 +88,176 @@ def _default_autostart_command() -> str:
     return f'"{sys.executable}" "{main_script}"'
 
 
-def is_autostart_enabled() -> bool:
-    """Return True if Wortschatz is registered to start with Windows."""
-    if sys.platform != "win32":
-        return False
-    try:
-        import winreg
+_MAC_AUTOSTART_PLIST = Path.home() / "Library" / "LaunchAgents" / "com.tustisindigi.wortschatz.autostart.plist"
+_MAC_DAILY_PLIST = Path.home() / "Library" / "LaunchAgents" / "com.tustisindigi.wortschatz.daily.plist"
+_LINUX_DESKTOP_FILE = Path.home() / ".config" / "autostart" / "wortschatz.desktop"
+_CRON_MARKER = "# WortschatzDailyRefresh"
 
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, AUTOSTART_RUN_KEY, 0, winreg.KEY_READ) as key:
-            winreg.QueryValueEx(key, APP_NAME)
-            return True
-    except OSError:
-        return False
+
+def _background_refresh_args() -> list[str]:
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--background-refresh"]
+    py_exe = Path(sys.executable)
+    if sys.platform == "win32" and py_exe.name.lower() == "python.exe":
+        candidate = py_exe.with_name("pythonw.exe")
+        if candidate.exists():
+            py_exe = candidate
+    main_script = Path(__file__).resolve().parent.parent / "main.py"
+    return [str(py_exe), str(main_script), "--background-refresh"]
+
+
+def _launch_args() -> list[str]:
+    if getattr(sys, "frozen", False):
+        return [sys.executable]
+    py_exe = Path(sys.executable)
+    if sys.platform == "win32" and py_exe.name.lower() == "python.exe":
+        candidate = py_exe.with_name("pythonw.exe")
+        if candidate.exists():
+            py_exe = candidate
+    main_script = Path(__file__).resolve().parent.parent / "main.py"
+    return [str(py_exe), str(main_script)]
+
+
+def _write_plist(path: Path, label: str, args: list[str], run_at_load: bool = False, daily_at: Optional[tuple[int, int]] = None) -> None:
+    import plistlib
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload: dict = {
+        "Label": label,
+        "ProgramArguments": args,
+        "RunAtLoad": run_at_load,
+    }
+    if daily_at is not None:
+        payload["StartCalendarInterval"] = {"Hour": daily_at[0], "Minute": daily_at[1]}
+    path.write_bytes(plistlib.dumps(payload))
+
+
+def is_autostart_enabled() -> bool:
+    """Return True if Wortschatz is registered to start on login (Windows, macOS, Linux)."""
+    if sys.platform == "win32":
+        try:
+            import winreg
+
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, AUTOSTART_RUN_KEY, 0, winreg.KEY_READ) as key:
+                winreg.QueryValueEx(key, APP_NAME)
+                return True
+        except OSError:
+            return False
+    if sys.platform == "darwin":
+        return _MAC_AUTOSTART_PLIST.exists()
+    return _LINUX_DESKTOP_FILE.exists()
 
 
 def set_autostart(enabled: bool, command: Optional[str] = None) -> bool:
-    """Enable or disable starting Wortschatz on Windows login."""
-    if sys.platform != "win32":
-        return False
-    try:
-        import winreg
+    """Enable or disable starting Wortschatz on login (Windows, macOS, Linux)."""
+    if sys.platform == "win32":
+        try:
+            import winreg
 
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, AUTOSTART_RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, AUTOSTART_RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
+                if enabled:
+                    winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, command or _default_autostart_command())
+                else:
+                    try:
+                        winreg.DeleteValue(key, APP_NAME)
+                    except FileNotFoundError:
+                        pass
+            return True
+        except OSError:
+            return False
+
+    if sys.platform == "darwin":
+        try:
             if enabled:
-                winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, command or _default_autostart_command())
-            else:
-                try:
-                    winreg.DeleteValue(key, APP_NAME)
-                except FileNotFoundError:
-                    pass
+                _write_plist(
+                    _MAC_AUTOSTART_PLIST,
+                    "com.tustisindigi.wortschatz.autostart",
+                    _launch_args(),
+                    run_at_load=True,
+                )
+            elif _MAC_AUTOSTART_PLIST.exists():
+                _MAC_AUTOSTART_PLIST.unlink()
+            return True
+        except OSError:
+            return False
+
+    # Linux XDG autostart
+    try:
+        if enabled:
+            _LINUX_DESKTOP_FILE.parent.mkdir(parents=True, exist_ok=True)
+            exec_cmd = " ".join(f'"{a}"' for a in _launch_args())
+            icon_path = Path(__file__).resolve().parent.parent / "assets" / "wortschatz.png"
+            _LINUX_DESKTOP_FILE.write_text(
+                "[Desktop Entry]\n"
+                "Type=Application\n"
+                "Name=Wortschatz\n"
+                "Comment=Your Vocabulary Coach\n"
+                f"Exec={exec_cmd}\n"
+                f"Icon={icon_path}\n"
+                "Terminal=false\n"
+                "X-GNOME-Autostart-enabled=true\n",
+                encoding="utf-8",
+            )
+        elif _LINUX_DESKTOP_FILE.exists():
+            _LINUX_DESKTOP_FILE.unlink()
         return True
     except OSError:
         return False
 
 
 def register_midnight_refresh_task() -> bool:
-    """Register a silent Windows Task Scheduler job that refreshes content daily at 00:01.
+    """Register a silent daily 00:01 background refresh job (Windows, macOS, Linux)."""
+    args = _background_refresh_args()
+    if sys.platform == "win32":
+        try:
+            import subprocess
 
-    This updates the local SQLite database even when the app window is completely closed
-    (no auto-launch of the visible window required).
-    """
-    if sys.platform != "win32":
-        return False
+            task_cmd = " ".join(f'"{a}"' for a in args)
+            result = subprocess.run(
+                [
+                    "schtasks",
+                    "/Create",
+                    "/F",
+                    "/SC",
+                    "DAILY",
+                    "/ST",
+                    "00:01",
+                    "/TN",
+                    "WortschatzDailyRefresh",
+                    "/TR",
+                    task_cmd,
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            return result.returncode == 0
+        except Exception:
+            return False
+
+    if sys.platform == "darwin":
+        try:
+            _write_plist(
+                _MAC_DAILY_PLIST,
+                "com.tustisindigi.wortschatz.daily",
+                args,
+                run_at_load=False,
+                daily_at=(0, 1),
+            )
+            return True
+        except OSError:
+            return False
+
+    # Linux user crontab
     try:
         import subprocess
 
-        if getattr(sys, "frozen", False):
-            task_cmd = f'"{sys.executable}" --background-refresh'
-        else:
-            pyw = Path(sys.executable)
-            if pyw.name.lower() == "python.exe":
-                candidate = pyw.with_name("pythonw.exe")
-                if candidate.exists():
-                    pyw = candidate
-            main_script = Path(__file__).resolve().parent.parent / "main.py"
-            task_cmd = f'"{pyw}" "{main_script}" --background-refresh'
-
-        result = subprocess.run(
-            [
-                "schtasks",
-                "/Create",
-                "/F",
-                "/SC",
-                "DAILY",
-                "/ST",
-                "00:01",
-                "/TN",
-                "WortschatzDailyRefresh",
-                "/TR",
-                task_cmd,
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        return result.returncode == 0
+        existing = subprocess.run(["crontab", "-l"], capture_output=True, text=True, check=False)
+        lines = [ln for ln in (existing.stdout or "").splitlines() if _CRON_MARKER not in ln]
+        cmd_str = " ".join(f'"{a}"' for a in args)
+        lines.append(f"1 0 * * * {cmd_str} {_CRON_MARKER}")
+        updated = "\n".join(lines) + "\n"
+        res = subprocess.run(["crontab", "-"], input=updated, text=True, capture_output=True, check=False)
+        return res.returncode == 0
     except Exception:
         return False

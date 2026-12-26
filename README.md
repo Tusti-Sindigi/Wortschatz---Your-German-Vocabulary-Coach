@@ -1,82 +1,73 @@
-# Wortschatz — Your German Vocabulary Coach
+# Wortschatz — Your Vocabulary Coach
 
-**A friendly, cozy desktop app that helps you learn German every day — 5 new words, a fresh short story, clickable flashcards, and quick quizzes.**
+**A cozy, pixel-art desktop app for learning German, French, and Spanish — 5 new words, a fresh short story, clickable flashcards, real audio, and quick quizzes every day.**
 
-> **For Windows 10 and Windows 11 computers only.** *(Mac and Linux are not supported yet.)*
-
----
-
-## What Can Wortschatz Do?
-
-Every section has its own cozy pixel-art icon and works without needing any technical knowledge:
-
-- **Today:** Learn **5 brand-new German words** every day (never repeated). Every noun shows its gender colour-coded (`der` = blue, `die` = red, `das` = green), plural, English meaning, easy pronunciation hint, example sentence, memory tip, and quick dictionary links (**Wiktionary**, **DWDS**, **dict.cc**).
-- **Stories:** Read **one longer German short story (260–350 words)** every day using **all 5** of today's new words plus words from earlier days. Includes a **Show/Hide English Translation** button, **Key Words**, **Difficult Words & Meanings**, **Grammar Explained**, and a **Quick Check** question. Old stories clear automatically the next day.
-- **Flashcards:** Flip through today's 5 words by clicking anywhere on the card. Jump straight to cards `1`–`5`, mark what you knew, and see an **All Done!** summary when finished.
-- **Test:** Take a quick ~10-question quiz combining **today's 5 words plus up to 5 due words from previous days** (so words you struggled with come back sooner until you remember them).
-- **History:** See your total words learned, daily study streak, quiz accuracy, and words you keep missing.
-- **Settings:** Choose your **German Difficulty Level** (`A1`, `A1 → A2`, `A2`, `A2 → B1`, `B1`, `B1 → B2`, or `B2`), search through **95+ everyday topics**, set your daily reminder time, update your personal Gemini key, or export your word list.
-
-### Natural German Voice & Background Updates
-- **Real German Pronunciation:** Press **Listen** on any word or story to hear clear, natural German audio. A compact player bar appears at the bottom with **« 10s**, **Play/Pause**, **10s »**, **Stop**, and a progress slider.
-- **Ready Every Morning Automatically:** Wortschatz quietly schedules a background refresh after midnight (`00:00`) so your fresh 5 words and story are waiting — even if you don't open the window or turn on auto-launch.
+Works on **Windows 10/11**, **macOS**, and **Linux**.
 
 ---
 
-## How to Install (Windows 10 / 11)
+## How to Download & Open (No Tech Skills Needed)
 
-### Option 1 — Easy One-Click Install *(Recommended)*
-1. Open the **[Releases page](https://github.com/Tusti-Sindigi/Wortschatz---Your-German-Vocabulary-Coach/releases)** and download **Source code (zip)**.
-2. Right-click the downloaded zip file → **Extract All…**.
-3. If you don't already have Python installed, download **Python 3.11 or newer** from [python.org/downloads](https://www.python.org/downloads/) *(tick **"Add Python to PATH"** during setup)*.
-4. Double-click **`install.bat`**.
-   - It sets everything up automatically, puts a **Wortschatz** owl icon on your Desktop, and opens the app for you!
+Go to the **[Releases page](https://github.com/Tusti-Sindigi/Wortschatz---Your-German-Vocabulary-Coach/releases)** and pick your computer:
 
-### Option 2 — Ready-Made App Zip *(No Python needed)*
-1. Download **`Wortschatz-v1.0.0-windows.zip`** from the **[Releases page](https://github.com/Tusti-Sindigi/Wortschatz---Your-German-Vocabulary-Coach/releases)**.
-2. Extract the zip file and double-click **`Wortschatz.exe`**.
-   - *Note:* If Windows **Smart App Control** or **SmartScreen** blocks it (normal for free independent apps without a paid certificate), just use **Option 1** above — you don't need to change any Windows security settings.
+### Windows 10 / 11
+1. Download **`Wortschatz-v1.0.0-windows.zip`**.
+2. **Right-click the ZIP file → Extract All…** *(important: do not open files from inside the ZIP!)*.
+3. Open the extracted folder and double-click **`Wortschatz.exe`**.
+   - *Tip:* If Windows shows *"Unknown publisher"* click **More info → Run anyway**. If **Smart App Control** blocks it, download **Source code (zip)** → **Extract All…** → double-click **`install.bat`** instead (requires Python 3.11+ from [python.org](https://www.python.org/downloads/) with *"Add Python to PATH"* ticked).
 
----
+### Mac (macOS)
+1. Download **`Wortschatz-v1.0.0-macos.zip`**.
+2. Double-click to unzip it.
+3. **Right-click `Wortschatz.app` → Open** *(needed only the first time so macOS allows it)*.
 
-## First Time Opening the App: Getting Your Free Google Key
-
-Wortschatz uses Google's free **Gemini AI** to write your daily words and stories. On first launch, a simple guide pops up inside the app:
-
-1. Open **[Google AI Studio](https://aistudio.google.com/)** and sign in with your Google account.
-2. Click **Get API key** → **Create API key**.
-3. Copy the key, paste it into the Wortschatz box, and click **Save & Start Learning**.
-
-### Is It Safe & Free?
-- **Yes, completely free!** Wortschatz uses only about **3 requests per day**, well within Google's free limit. Taking quizzes and flipping flashcards uses **zero** requests.
-- **Yes, completely private!** Your key is saved encrypted inside **Windows' built-in password vault**, never stored on GitHub, never logged, and cannot be viewed by anyone else.
-- **Your progress stays on your own computer** inside your personal Windows folder (`%LOCALAPPDATA%\Wortschatz\Wortschatz\wortschatz.db`). Nothing about you is sent to GitHub.
+### Linux
+1. Download **`Wortschatz-v1.0.0-linux.tar.gz`**.
+2. Extract it and run `./Wortschatz/Wortschatz` (or download Source code and run `bash install.sh`).
 
 ---
 
-## Exporting Your Word List (Settings)
-- **Spreadsheet (CSV):** Opens in Microsoft Excel or Google Sheets so you can view, print, or share your words as a table.
-- **Anki Flashcards (TSV):** For the free **Anki** study app on phone or computer. Open Anki → **File → Import** → choose this file to turn your words into Anki flashcards.
+## First-Time Setup (Free, Takes ~30 Seconds)
+
+When Wortschatz opens, a simple **2-step wizard** pops up right away:
+1. Pick the language you want to learn: **German**, **French**, or **Spanish**.
+2. Click **Open Google AI Studio**, sign in with Google, press **Create API key**, copy the code, and paste it into Wortschatz *(it even detects the code you copied automatically!)*.
+
+Click **Connect & Start Learning** — Wortschatz verifies the code instantly and creates your first **5 words** and **short story**.
+
+### Is it free and private?
+- **100% Free:** Uses ~3 requests per day (well within Google's free tier). Flashcards, quizzes, history, and voice are unlimited and free.
+- **100% Private:** Your code is saved encrypted in your **computer's built-in password vault** (Windows Credential Manager / macOS Keychain / Linux Keyring). Nothing about you or your progress is stored on GitHub.
 
 ---
 
-## Quick Troubleshooting
-- **No sound when clicking Listen?** Make sure you have an internet connection the first time a word or story plays (after that, it's saved on your PC for instant replay).
-- **Want to start completely over?** Right-click the Wortschatz icon in your taskbar tray → **Quit**, delete `%LOCALAPPDATA%\Wortschatz\Wortschatz\wortschatz.db`, and reopen Wortschatz. *(Your saved Google key stays safe.)*
-- **Notifications not showing?** Check that Windows **Do Not Disturb** is turned off and notifications are enabled in **Windows Settings → System → Notifications**.
+## What's Inside
+
+- **Today:** **5 new words every day** (never repeated) with colour-coded articles, plurals, pronunciation hints, example sentences, memory hooks, dictionary links, and **Listen**.
+- **Stories:** **One fresh short story (320–420 words)** every day based on **today's topic** and using **all 5** of today's words — complete with toggleable English translation, **Key Words**, **Difficult Words & Meanings**, **Grammar Explained** (tailored to your level), and a **Quick Check** question. Old stories clear automatically the next day.
+- **Flashcards:** Compact clickable cards — click to flip between the word and English, jump to cards `1`–`5`, and mark what you knew.
+- **Test:** Quick ~10-question local quiz mixing **today's 5 words + up to 5 due older words** from previous days. English keyboards are fully supported (`ss` for `ß`, plain letters for `ä/ö/ü` and French/Spanish accents are always marked correct!).
+- **History:** Clean day-by-day log showing **Day X · DD/MM/YYYY**, total words learned, daily streak, accuracy, and words you keep missing.
+- **Settings:** Pick **Difficulty Level** (`A1` through `C2`, plus auto-progressions like `A1 → A2`, `A2 → B1`, `B1 → B2`, `B2 → C1`, `C1 → C2`), search **100+ alphabetical topics**, switch languages *(takes effect the next day so you don't waste daily requests)*, set reminders, update your Google code, or export to **Excel/Google Sheets (CSV)** or **Anki (TSV)**.
+
+---
+
+## Troubleshooting
+
+- **No sound on Listen?** Make sure you have internet the first time a word or story plays (after that it's cached for instant replay). The player bar (**« 10s**, **Play/Pause**, **10s »**, **Stop**, progress slider) appears at the bottom when you click **Listen** and hides when you click **Stop**.
+- **Want to start over?** Quit Wortschatz from the system tray and delete the `wortschatz.db` file inside your app data folder:
+  - Windows: `%LOCALAPPDATA%\Wortschatz\Wortschatz\wortschatz.db`
+  - Mac: `~/Library/Application Support/Wortschatz/wortschatz.db`
+  - Linux: `~/.local/share/Wortschatz/wortschatz.db`
 
 ---
 
 ## For Developers
 
-```powershell
-# Run from source
-.venv\Scripts\Activate.ps1
+```bash
+# Run from source (Windows: .venv\Scripts\python.exe main.py)
 python main.py
 
-# Run automated tests (uses mock responses — no real API calls)
-.venv\Scripts\python.exe -m pytest -v
-
-# Build standalone Windows ZIP into release/
-.\build.ps1
+# Run all 17 tests (mocked API — no real calls)
+python -m pytest -v
 ```

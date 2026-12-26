@@ -1560,7 +1560,7 @@ class SettingsPage(QWidget):
         self.reminder_time_edit.setDisplayFormat("HH:mm")
         form.addRow("Daily reminder time:", self.reminder_time_edit)
 
-        self.autostart_cb = QCheckBox("Open the Wortschatz window automatically when I turn on Windows")
+        self.autostart_cb = QCheckBox("Open the Wortschatz window automatically when I log in")
         form.addRow("", self.autostart_cb)
 
         autostart_note = QLabel(
@@ -1606,7 +1606,7 @@ class SettingsPage(QWidget):
             "or you want to switch Google accounts.<br>"
             "<b>How to get a new one:</b> Visit <a href='https://aistudio.google.com/'>Google AI Studio</a>, "
             "sign in, click <b>Get API key → Create API key</b>, paste it above, and click <b>Save Key</b>.<br>"
-            "<b>Privacy:</b> Stored encrypted inside Windows' built-in password vault — nobody else can see it."
+            "<b>Privacy:</b> Stored encrypted inside your computer's built-in password vault — nobody else can see it."
         )
         key_help.setOpenExternalLinks(True)
         key_help.setWordWrap(True)

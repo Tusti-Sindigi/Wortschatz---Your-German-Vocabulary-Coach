@@ -151,7 +151,7 @@ class ApiKeyDialog(QDialog):
 
         # Reassuring privacy note
         priv_lbl = QLabel(
-            "<b>Private & local:</b> Your code is saved encrypted in Windows' built-in "
+            "<b>Private & local:</b> Your code is saved encrypted in your computer's built-in "
             "password vault. It is never uploaded to GitHub, never logged, and cannot be viewed by anyone else."
         )
         priv_lbl.setWordWrap(True)

@@ -124,7 +124,12 @@ def main() -> int:
     app.setOrganizationName("Tusti Sindigi")
     app.setDesktopFileName("Wortschatz")
 
-    icon_path = _resource_path("assets/wortschatz.ico")
+    if sys.platform == "darwin":
+        icon_path = _resource_path("assets/wortschatz.icns")
+    elif sys.platform == "win32":
+        icon_path = _resource_path("assets/wortschatz.ico")
+    else:
+        icon_path = _resource_path("assets/wortschatz.png")
     if icon_path.exists():
         app.setWindowIcon(QIcon(str(icon_path)))
 
