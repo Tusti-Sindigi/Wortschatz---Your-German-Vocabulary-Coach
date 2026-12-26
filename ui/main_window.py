@@ -412,6 +412,9 @@ class MainWindow(QMainWindow):
                     "Could not save your key to Windows Credential Manager. "
                     "Please try again in Settings.",
                 )
+                return
+            # Start generating today's words + story immediately after connecting
+            self._refresh_all_pages()
 
     def _on_page_changed(self, index: int) -> None:
         self.stack.setCurrentIndex(index)
@@ -582,16 +585,22 @@ class MainWindow(QMainWindow):
                 self._last_new_day_notified_date = date_key
                 self.tray.showMessage(
                     "Wortschatz — Ready for a new day!",
-                    "Your fresh 5 German words & today's story are ready. Wanna start off for the day?",
+                    "Your fresh words & today's story are ready. Wanna start off for the day?",
                     QSystemTrayIcon.MessageIcon.Information,
                     6000,
                 )
 
-    def _on_bg_refresh_error(self, worker: FunctionWorker, _err: str) -> None:
+    def _on_bg_refresh_error(self, worker: FunctionWorker, err: str) -> None:
         if worker in self._bg_workers:
             self._bg_workers.remove(worker)
+        self._bg_generating_date = None
         self.today_page.progress.hide()
         self.today_page.generate_btn.setEnabled(True)
+        self.today_page.meta_lbl.setText(
+            f"<span style='color:#B91C1C;'><b>Could not generate right now:</b> {err}</span>"
+        )
+        if self.isVisible():
+            QMessageBox.warning(self, "Wortschatz", err)
 
     def _check_notifications(self) -> None:
         s = get_all_settings(self.db_path)
@@ -610,6 +619,9 @@ class MainWindow(QMainWindow):
             and not self._bg_workers
         ):
             self._bg_generating_date = today_iso
+            self.today_page.meta_lbl.setText(
+                "<b>Creating your daily words & short story...</b> (usually takes 10–20 seconds)"
+            )
             self.today_page.progress.show()
             self.today_page.generate_btn.setEnabled(False)
             worker = FunctionWorker(self._run_daily_background_refresh, today_iso)

@@ -244,7 +244,7 @@ def load_config(env_file: Optional[Path] = None, override_env: bool = True) -> A
         load_dotenv(override=False)
 
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    model = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
+    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
     new_set_every_days = _parse_int(os.getenv("NEW_SET_EVERY_DAYS"), default=1, minimum=1)
     words_per_set = _parse_int(os.getenv("WORDS_PER_SET"), default=5, minimum=1)
     timezone = os.getenv("TIMEZONE", "Asia/Kolkata").strip() or "Asia/Kolkata"
