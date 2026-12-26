@@ -20,6 +20,18 @@ from ui.workers import FunctionWorker
 
 DEFAULT_NEURAL_VOICE = "de-DE-KatjaNeural"
 
+NEURAL_VOICES: dict[str, str] = {
+    "German": "de-DE-KatjaNeural",
+    "French": "fr-FR-DeniseNeural",
+    "Spanish": "es-ES-ElviraNeural",
+}
+
+QT_LANGUAGE_MAP: dict[str, QLocale.Language] = {
+    "German": QLocale.Language.German,
+    "French": QLocale.Language.French,
+    "Spanish": QLocale.Language.Spanish,
+}
+
 
 def _synthesize_edge_tts(text: str, out_path: Path, voice: str = DEFAULT_NEURAL_VOICE) -> str:
     """Generate an MP3 file using edge-tts in a worker thread."""
@@ -41,8 +53,9 @@ class GermanSpeechHelper(QObject):
     duration_changed = Signal(int)   # milliseconds
     playing_changed = Signal(bool)
 
-    def __init__(self) -> None:
+    def __init__(self, language: str = "German") -> None:
         super().__init__()
+        self._language = language if language in NEURAL_VOICES else "German"
         self._tts: Optional[QTextToSpeech] = None
         self._german_voice: Optional[QVoice] = None
         self._player = None
@@ -56,29 +69,34 @@ class GermanSpeechHelper(QObject):
             tts = QTextToSpeech()
             if tts.state() != QTextToSpeech.State.Error:
                 self._tts = tts
-                self._german_voice = self._find_german_voice(tts)
+                self._german_voice = self._find_voice_for_language(tts, self._language)
         except Exception:
             self._tts = None
 
+    def set_language(self, language: str) -> None:
+        """Switch active TTS language (German, French, or Spanish)."""
+        lang = language if language in NEURAL_VOICES else "German"
+        if lang != self._language:
+            self._language = lang
+            self._german_voice = (
+                self._find_voice_for_language(self._tts, lang) if self._tts is not None else None
+            )
+
+    @staticmethod
+    def _find_voice_for_language(tts: QTextToSpeech, language: str) -> Optional[QVoice]:
+        qt_lang = QT_LANGUAGE_MAP.get(language, QLocale.Language.German)
+        tts.setLocale(QLocale(qt_lang))
+        for v in tts.availableVoices():
+            if v.locale().language() == qt_lang:
+                return v
+        return None
+
+    def _neural_voice(self) -> str:
+        return NEURAL_VOICES.get(self._language, DEFAULT_NEURAL_VOICE)
+
     @staticmethod
     def _find_german_voice(tts: QTextToSpeech) -> Optional[QVoice]:
-        candidates: list[QVoice] = []
-        for loc in (
-            QLocale(QLocale.Language.German, QLocale.Country.Germany),
-            QLocale(QLocale.Language.German, QLocale.Country.Austria),
-            QLocale(QLocale.Language.German, QLocale.Country.Switzerland),
-            QLocale(QLocale.Language.German),
-        ):
-            tts.setLocale(loc)
-            for v in tts.availableVoices():
-                if v.locale().language() == QLocale.Language.German:
-                    candidates.append(v)
-        if not candidates:
-            return None
-        for v in candidates:
-            if v.locale().country() == QLocale.Country.Germany:
-                return v
-        return candidates[0]
+        return GermanSpeechHelper._find_voice_for_language(tts, "German")
 
     def has_german_voice(self) -> bool:
         if self._tts is None:
@@ -149,16 +167,19 @@ class GermanSpeechHelper(QObject):
         self.seek_ms(int(self._player.position()) + delta_ms)
 
     def _cache_path_for(self, text: str) -> Path:
-        cache_key = hashlib.sha1(f"{DEFAULT_NEURAL_VOICE}:{text}".encode("utf-8")).hexdigest()
+        voice = self._neural_voice()
+        cache_key = hashlib.sha1(f"{voice}:{text}".encode("utf-8")).hexdigest()
         return self._cache_dir / f"{cache_key}.mp3"
 
     def prefetch(self, texts: list[str]) -> None:
         """Silently pre-download and cache MP3s in the background so Listen plays instantly."""
         if self._tts is not None and self.has_german_voice():
-            return  # Offline Windows German voice is already instant
+            return  # Offline Windows voice is already instant
         missing = [t for t in texts if t.strip() and not self._cache_path_for(t).exists()]
         if not missing:
             return
+
+        voice = self._neural_voice()
 
         def _batch_download() -> None:
             import edge_tts
@@ -169,7 +190,7 @@ class GermanSpeechHelper(QObject):
                     if out.exists() and out.stat().st_size > 0:
                         return
                     try:
-                        communicate = edge_tts.Communicate(txt, voice=DEFAULT_NEURAL_VOICE, rate="-8%")
+                        communicate = edge_tts.Communicate(txt, voice=voice, rate="-8%")
                         await communicate.save(str(out))
                     except Exception:
                         pass
@@ -210,13 +231,14 @@ class GermanSpeechHelper(QObject):
             except Exception:
                 pass
 
-        # 2. Natural neural German voice via edge-tts (no Windows voice install needed)
+        # 2. Natural neural voice via edge-tts (no Windows voice install needed)
+        voice = self._neural_voice()
         mp3_path = self._cache_path_for(text)
 
         if mp3_path.exists() and mp3_path.stat().st_size > 0:
             try:
                 self._play_mp3(str(mp3_path))
-                msg = "Playing natural German voice (de-DE-KatjaNeural)..."
+                msg = f"Playing natural {self._language} voice ({voice})..."
                 if on_status:
                     on_status(True, msg)
                 return True, msg
@@ -226,14 +248,14 @@ class GermanSpeechHelper(QObject):
                     on_status(False, msg)
                 return False, msg
 
-        worker = FunctionWorker(_synthesize_edge_tts, text, mp3_path, DEFAULT_NEURAL_VOICE)
+        worker = FunctionWorker(_synthesize_edge_tts, text, mp3_path, voice)
 
         def _done(path: str) -> None:
             if worker in self._active_workers:
                 self._active_workers.remove(worker)
             try:
                 self._play_mp3(path)
-                msg = "Playing natural German voice (de-DE-KatjaNeural)..."
+                msg = f"Playing natural {self._language} voice ({voice})..."
                 self.status_changed.emit(True, msg)
                 if on_status:
                     on_status(True, msg)

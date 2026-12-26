@@ -10,7 +10,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 
-_ARTICLE_PREFIX_RE = re.compile(r"^(?:der|die|das)\s+", re.IGNORECASE)
+_ARTICLE_PREFIX_RE = re.compile(r"^(?:der|die|das|le|la|les|el|los|las)\s+|^l'\s*", re.IGNORECASE)
 
 
 def normalize_lemma(text: str) -> str:
@@ -21,8 +21,8 @@ def normalize_lemma(text: str) -> str:
     return cleaned.casefold()
 
 
-ArticleType = Optional[Literal["der", "die", "das"]]
-CefrLevel = Literal["A1", "A2", "B1", "B2"]
+ArticleType = Optional[str]
+CefrLevel = Literal["A1", "A2", "B1", "B2", "C1", "C2"]
 WordStatus = Literal["unverified", "self_checked", "user_verified", "flagged"]
 
 
@@ -45,9 +45,9 @@ class GeneratedWord(BaseModel):
     lemma: str = Field(
         description="Dictionary form of the German word WITHOUT article (e.g. 'Tisch', 'sprechen', 'schnell')."
     )
-    article: Optional[Literal["der", "die", "das"]] = Field(
+    article: Optional[str] = Field(
         default=None,
-        description="Grammatical article ('der', 'die', or 'das') for nouns; null for verbs, adjectives, etc.",
+        description="Grammatical article for nouns (e.g. der/die/das, le/la/l', el/la); null for verbs, adjectives, etc.",
     )
     pos: str = Field(
         description="Part of speech: 'noun', 'verb', 'adjective', 'adverb', 'phrase', etc."

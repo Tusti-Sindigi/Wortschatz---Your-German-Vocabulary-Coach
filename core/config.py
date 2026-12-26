@@ -10,7 +10,42 @@ from typing import Optional
 from dotenv import load_dotenv
 
 
-CEFR_LEVELS = ("A1", "A2", "B1", "B2")
+CEFR_LEVELS = ("A1", "A2", "B1", "B2", "C1", "C2")
+
+SUPPORTED_LANGUAGES: tuple[str, ...] = ("German", "French", "Spanish")
+
+LANGUAGE_META: dict[str, dict] = {
+    "German": {
+        "display": "German (Deutsch)",
+        "articles": ("der", "die", "das"),
+        "article_note": "der, die, or das",
+        "neural_voice": "de-DE-KatjaNeural",
+        "locale_lang": "de",
+        "locale_country": "DE",
+        "article_prompt": "Nouns must include the correct article (der, die or das) and the correct plural.",
+        "extra_forms_hint": "for verbs: present-tense er/sie/es form and Partizip II; otherwise null",
+    },
+    "French": {
+        "display": "French (Français)",
+        "articles": ("le", "la", "l'"),
+        "article_note": "le, la, or l'",
+        "neural_voice": "fr-FR-DeniseNeural",
+        "locale_lang": "fr",
+        "locale_country": "FR",
+        "article_prompt": "Nouns must include the correct article (le, la or l') and the correct plural.",
+        "extra_forms_hint": "for verbs: present-tense il/elle form and passé composé participle; otherwise null",
+    },
+    "Spanish": {
+        "display": "Spanish (Español)",
+        "articles": ("el", "la"),
+        "article_note": "el or la",
+        "neural_voice": "es-ES-ElviraNeural",
+        "locale_lang": "es",
+        "locale_country": "ES",
+        "article_prompt": "Nouns must include the correct article (el or la) and the correct plural.",
+        "extra_forms_hint": "for verbs: present-tense él/ella form and past participle; otherwise null",
+    },
+}
 
 LEVEL_MODE_OPTIONS: list[tuple[str, str]] = [
     ("auto_a1_a2", "A1 → A2  (Auto: Beginner to Elementary)"),
@@ -19,7 +54,11 @@ LEVEL_MODE_OPTIONS: list[tuple[str, str]] = [
     ("A2", "A2  (Elementary)"),
     ("auto_b1_b2", "B1 → B2  (Auto: Intermediate to Upper)"),
     ("B1", "B1  (Intermediate)"),
+    ("auto_b2_c1", "B2 → C1  (Auto: Upper to Advanced)"),
     ("B2", "B2  (Upper Intermediate)"),
+    ("auto_c1_c2", "C1 → C2  (Auto: Advanced to Mastery)"),
+    ("C1", "C1  (Advanced)"),
+    ("C2", "C2  (Mastery / Near-Native)"),
 ]
 
 THEMES_BY_LEVEL: dict[str, list[str]] = {
@@ -128,6 +167,34 @@ THEMES_BY_LEVEL: dict[str, list[str]] = {
         "advanced idiomatic expressions",
         "passive voice and indirect speech contexts",
         "formal emails and persuasive proposals",
+    ],
+    "C1": [
+        "academic research and critical analysis",
+        "corporate strategy and diplomacy",
+        "subtle irony, humour and understatement",
+        "jurisprudence, regulation and ethics",
+        "macroeconomics and global markets",
+        "advanced rhetoric and public speaking",
+        "philosophy, epistemology and logic",
+        "literary style and narrative devices",
+        "scientific controversies and peer review",
+        "urban sustainability and policy trade-offs",
+        "cognitive biases and behavioural science",
+        "nuanced modal particles and register",
+        "functional verb constructions",
+        "cultural critique and contemporary art",
+    ],
+    "C2": [
+        "classic literature and archival prose",
+        "high-level diplomatic and legal nuance",
+        "fine stylistic synonyms and collocations",
+        "philosophical discourse and abstraction",
+        "idiomatic mastery and regional flair",
+        "journalistic commentary and satire",
+        "metaphor, allegory and poetic phrasing",
+        "sociolinguistics and language evolution",
+        "complex argumentation and rebuttal",
+        "specialist register across disciplines",
     ],
 }
 

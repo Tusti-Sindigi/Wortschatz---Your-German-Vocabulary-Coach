@@ -155,6 +155,10 @@ def test_gauge_level_from_performance():
     assert lvl_a2_promo == "A2"
     lvl_b2_promo, _ = gauge_level_from_performance(strong_stats, covered_words_count=30, manual_level="auto_b1_b2")
     assert lvl_b2_promo == "B2"
+    lvl_c1_promo, _ = gauge_level_from_performance(strong_stats, covered_words_count=30, manual_level="auto_b2_c1")
+    assert lvl_c1_promo == "C1"
+    lvl_c2_promo, _ = gauge_level_from_performance(strong_stats, covered_words_count=30, manual_level="auto_c1_c2")
+    assert lvl_c2_promo == "C2"
 
 
 def test_generate_daily_story_persists(tmp_path):

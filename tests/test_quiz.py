@@ -30,6 +30,15 @@ def test_answer_normalisation_umlauts_and_eszett():
     assert r5.correct is True
     assert r5.ascii_fallback_used is True
 
+    # French / Spanish accents accepted on English keyboards
+    r_fr = evaluate_answer("le cafe", ["le café"], "le café")
+    assert r_fr.correct is True
+    assert r_fr.ascii_fallback_used is True
+
+    r_es = evaluate_answer("el manana", ["el mañana"], "el mañana")
+    assert r_es.correct is True
+    assert r_es.ascii_fallback_used is True
+
     # Wrong answer
     r6 = evaluate_answer("der Tisch", ["der Apfel"], "der Apfel")
     assert r6.correct is False

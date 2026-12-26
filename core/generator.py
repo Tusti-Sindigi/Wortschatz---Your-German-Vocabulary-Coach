@@ -12,6 +12,7 @@ from typing import Any, Callable, Optional
 from google import genai
 from google.genai import types
 
+from core.config import LANGUAGE_META
 from core.db import (
     get_all_used_forms,
     replace_word_in_db,
@@ -31,31 +32,49 @@ from core.models import (
 
 
 SYSTEM_PROMPT_TEMPLATE = (
-    "You are an experienced German teacher creating a vocabulary set for an English-speaking learner at CEFR level {level}. "
-    "Choose {n} useful, high-frequency words around the theme '{theme}'. "
+    "You are an experienced {language} teacher creating a vocabulary set for an English-speaking learner at CEFR level {level}. "
+    "Choose {n} useful, high-frequency {language} words around the theme '{theme}'. "
     "Mix parts of speech (mostly nouns, plus at least one verb or adjective when natural). "
-    "Nouns must include the correct article (der, die or das) and the correct plural. "
-    "Example sentences must be natural, use only A1-A2 grammar, use the target word, and be 6-10 words long. "
+    "{article_prompt} "
+    "Example sentences must be natural {language}, use {level}-appropriate grammar, use the target word, and be 6-12 words long. "
+    "For extra_forms: {extra_forms_hint}. "
     "Give each word a short, memorable hook. "
     "Do NOT use any of these already-used words: {exclusion_list}. "
     "Return only valid JSON that matches the schema."
 )
 
 SELF_CHECK_SYSTEM_PROMPT = (
-    "You are a strict German linguistics editor. Audit each vocabulary entry for: "
-    "(1) correct grammatical article (der/die/das) for nouns and null for non-nouns, "
+    "You are a strict {language} linguistics editor. Audit each vocabulary entry for: "
+    "(1) correct grammatical article ({article_note}) for nouns and null for non-nouns, "
     "(2) accurate plural form for nouns, "
     "(3) accurate English translation, "
-    "(4) natural A1-A2 German example sentence (6-10 words) that actually uses the target word, and "
+    "(4) natural {level} {language} example sentence that actually uses the target word, and "
     "(5) accurate English translation of the example sentence. "
     "Return every item in the same order. Set changed=true and provide a brief change_summary if you fixed anything."
 )
 
-_LEADING_ARTICLE_RE = re.compile(r"^(der|die|das)\s+(.+)$", re.IGNORECASE)
+_LEADING_ARTICLE_RE = re.compile(r"^(der|die|das|le|la|les|el|los|las)\s+(.+)$|^l'\s*(.+)$", re.IGNORECASE)
 
 
 class GenerationError(Exception):
     """Raised when vocabulary generation fails or cannot satisfy uniqueness rules."""
+
+
+def verify_api_key(api_key: str, client: Optional[Any] = None) -> tuple[bool, str]:
+    """Quickly verify a Gemini API key without consuming generation quota."""
+    cleaned = (api_key or "").strip()
+    if not cleaned:
+        return False, "Please paste your connection code first."
+    try:
+        genai_client = client if client is not None else genai.Client(api_key=cleaned)
+        # Listing models validates auth cleanly without counting as a content-generation call
+        next(iter(genai_client.models.list()), None)
+        return True, "Connected! Ready to learn."
+    except Exception as exc:
+        msg = str(exc).upper()
+        if any(tok in msg for tok in ("API_KEY", "401", "403", "INVALID", "PERMISSION_DENIED")):
+            return False, "That code didn't match. Please copy the entire code from Google AI Studio and try again."
+        return False, "Could not connect right now. Check your internet connection and try again."
 
 
 @dataclass
@@ -125,10 +144,16 @@ def _clean_generated_word(word: GeneratedWord, theme: str, cefr: str) -> Generat
     article = word.article
     match = _LEADING_ARTICLE_RE.match(lemma)
     if match and word.pos.strip().lower() == "noun":
-        extracted_article = match.group(1).lower()
-        lemma = match.group(2).strip()
-        if article is None:
-            article = extracted_article  # type: ignore[assignment]
+        if match.group(1) and match.group(2):
+            extracted_article = match.group(1).lower()
+            lemma = match.group(2).strip()
+        elif match.group(3):
+            extracted_article = "l'"
+            lemma = match.group(3).strip()
+        else:
+            extracted_article = None
+        if article is None and extracted_article is not None:
+            article = extracted_article
 
     return word.model_copy(
         update={
@@ -174,8 +199,10 @@ def _generate_unique_words(
     blocked_norms: set[str],
     max_retries: int = 3,
     sleep_fn: Callable[[float], None] = time.sleep,
+    language: str = "German",
 ) -> list[GeneratedWord]:
     """Request `count` unique words, retrying rejected slots up to `max_retries` times."""
+    meta = LANGUAGE_META.get(language, LANGUAGE_META["German"])
     accepted: list[GeneratedWord] = []
     working_exclusions = list(exclusion_display)
     working_blocked = set(blocked_norms)
@@ -187,13 +214,16 @@ def _generate_unique_words(
 
         exclusion_text = ", ".join(working_exclusions) if working_exclusions else "(none yet)"
         system_prompt = SYSTEM_PROMPT_TEMPLATE.format(
+            language=language,
             level=level,
             n=needed,
             theme=theme,
+            article_prompt=meta["article_prompt"],
+            extra_forms_hint=meta["extra_forms_hint"],
             exclusion_list=exclusion_text,
         )
         user_prompt = (
-            f"Generate exactly {needed} German vocabulary words for CEFR {level} "
+            f"Generate exactly {needed} {language} vocabulary words for CEFR {level} "
             f"on the theme '{theme}'."
         )
 
@@ -248,17 +278,24 @@ def _run_self_check(
     theme: str,
     level: str,
     sleep_fn: Callable[[float], None] = time.sleep,
+    language: str = "German",
 ) -> tuple[list[GeneratedWord], list[str]]:
     """Run a low-temperature Gemini audit pass on the generated words."""
+    meta = LANGUAGE_META.get(language, LANGUAGE_META["German"])
     payload = GeneratedWordSet(words=words).model_dump_json(indent=2)
-    prompt = f"Audit and correct these {len(words)} German vocabulary entries:\n{payload}"
+    prompt = f"Audit and correct these {len(words)} {language} vocabulary entries:\n{payload}"
+    sys_prompt = SELF_CHECK_SYSTEM_PROMPT.format(
+        language=language,
+        level=level,
+        article_note=meta["article_note"],
+    )
 
     def _call() -> Any:
         return client.models.generate_content(
             model=model_id,
             contents=prompt,
             config=types.GenerateContentConfig(
-                system_instruction=SELF_CHECK_SYSTEM_PROMPT,
+                system_instruction=sys_prompt,
                 response_mime_type="application/json",
                 response_schema=SelfCheckResponse,
                 temperature=0.1,
@@ -305,6 +342,7 @@ def generate_new_set(
     today: date,
     client: Optional[Any] = None,
     sleep_fn: Callable[[float], None] = time.sleep,
+    language: str = "German",
 ) -> GenerationResult:
     """Generate, audit, validate, and atomically save a new vocabulary set."""
     if not api_key and client is None:
@@ -325,6 +363,7 @@ def generate_new_set(
         blocked_norms=blocked_norms,
         max_retries=3,
         sleep_fn=sleep_fn,
+        language=language,
     )
 
     audited_words, audit_changes = _run_self_check(
@@ -335,6 +374,7 @@ def generate_new_set(
         theme=theme,
         level=level,
         sleep_fn=sleep_fn,
+        language=language,
     )
 
     vocab_set, saved_words = save_set_with_words(
@@ -365,6 +405,7 @@ def replace_flagged_word(
     today: date,
     client: Optional[Any] = None,
     sleep_fn: Callable[[float], None] = time.sleep,
+    language: str = "German",
 ) -> tuple[VocabWord, list[str]]:
     """Generate a single non-repeating replacement for a flagged word."""
     if not api_key and client is None:
@@ -385,6 +426,7 @@ def replace_flagged_word(
         blocked_norms=blocked_norms,
         max_retries=3,
         sleep_fn=sleep_fn,
+        language=language,
     )
 
     audited, changes = _run_self_check(
@@ -395,6 +437,7 @@ def replace_flagged_word(
         theme=theme,
         level=level,
         sleep_fn=sleep_fn,
+        language=language,
     )
 
     updated = replace_word_in_db(
@@ -407,19 +450,29 @@ def replace_flagged_word(
     return updated, changes
 
 
+_LEVEL_GRAMMAR_GUIDE = {
+    "A1": "basic sentence word order, present-tense conjugation, noun gender & plurals, simple negation, and everyday prepositions",
+    "A2": "past tense (Perfekt / passé composé / pretérito), separable or reflexive verbs, modal verbs, subordinate clauses, and key prepositions/cases",
+    "B1": "subordinate & relative clauses, narrative past tense, passive voice, adjective endings, connectors, and polite conditional/subjunctive",
+    "B2": "extended relative/participial phrases, subjunctive/conditional nuance, nuanced connectors, nominalization, and passive alternatives",
+    "C1": "advanced clause structure, idiomatic register, modal particles, functional verb constructions, and stylistic nuance",
+    "C2": "fine literary/formal register, subtle tense/mood shifts, complex rhetorical connectors, idiomatic mastery, and syntactic inversion",
+}
+
 STORY_SYSTEM_PROMPT = (
-    "You are an experienced German reading tutor writing a daily short story for an English-speaking learner "
-    "at CEFR level {level}. Write an engaging, well-paced short story of about 260-350 words (3-5 paragraphs) "
-    "on an everyday topic (travel, café, work, friendship, city walk, small mystery, slice of life). "
-    "CRITICAL REQUIREMENT: You MUST naturally use ALL of today's vocabulary words in the story: {today_words}. "
-    "Also weave in several previously studied words where they fit naturally: {past_words}. "
-    "You may also include other useful {level} words that have not been studied yet. "
+    "You are an experienced {language} reading tutor writing a daily short story for an English-speaking learner "
+    "at CEFR level {level}. "
+    "THEME REQUIREMENT: The story MUST clearly center around today's topic/theme: '{theme}'. "
+    "LENGTH REQUIREMENT: Write a rich, well-paced short story of **320 to 420 words** split into **4 to 5 clear paragraphs** "
+    "(about 4-5 sentences per paragraph). Do NOT write a brief summary or stop early. "
+    "VOCABULARY REQUIREMENT: You MUST naturally use ALL of today's vocabulary words in the story: {today_words}. "
+    "Also weave in a few previously studied words where natural: {past_words}, and include natural new {level} words. "
     "In your JSON response provide: "
-    "(1) an accurate, natural English translation; "
-    "(2) vocab_highlights: 4-6 key words (including today's words); "
-    "(3) difficult_words: ALL potentially difficult, unfamiliar, separable, or idiomatic words/phrases from the story (8-14 entries) with contextual English meanings; "
-    "(4) grammar_notes: 4-6 detailed grammar explanations covering the key grammar structures used in the story (e.g., verb tense, separable verbs, word order, Nebensätze, cases, prepositions, adjective endings), quoting the exact sentence from the story; "
-    "(5) one short German comprehension question and its answer. "
+    "(1) an accurate, natural English translation matching every paragraph; "
+    "(2) vocab_highlights: 5-6 key words (including today's words); "
+    "(3) difficult_words: 8-14 GENUINELY CHALLENGING, unfamiliar, idiomatic, or tricky words/phrases FROM the story that learners at level {level} commonly struggle with (they do NOT need to be words learned on previous days!), each with a clear English meaning in context; "
+    "(4) grammar_notes: 5-6 detailed, level-curated grammar explanations specifically focused on {level} concepts ({grammar_focus}), quoting the exact sentence from the story and explaining clearly why each form/structure is used; "
+    "(5) one short comprehension question in {language} and its answer. "
     "Return only valid JSON matching the schema."
 )
 
@@ -435,8 +488,10 @@ def generate_daily_story(
     recent_words: Optional[list[str]] = None,
     client: Optional[Any] = None,
     sleep_fn: Callable[[float], None] = time.sleep,
+    language: str = "German",
+    theme: str = "everyday life",
 ) -> StoredStory:
-    """Generate and persist today's longer German short story using all of today's words."""
+    """Generate and persist today's full-length short story centered on today's theme."""
     if not api_key and client is None:
         raise GenerationError(
             "GEMINI_API_KEY is missing. Add it in Settings to generate daily stories."
@@ -446,15 +501,20 @@ def generate_daily_story(
     required_list = today_words if today_words is not None else (recent_words or [])
     required_text = ", ".join(required_list) if required_list else "(choose natural everyday words)"
     past_text = ", ".join((past_words or [])[:20]) if past_words else "(none yet)"
+    grammar_focus = _LEVEL_GRAMMAR_GUIDE.get(level.upper(), _LEVEL_GRAMMAR_GUIDE["A2"])
 
     system_prompt = STORY_SYSTEM_PROMPT.format(
+        language=language,
         level=level,
+        theme=theme,
         today_words=required_text,
         past_words=past_text,
+        grammar_focus=grammar_focus,
     )
     user_prompt = (
-        f"Write a fresh, engaging 260-350 word German short story for {today.isoformat()} "
-        f"at CEFR level {level}. Make sure EVERY required word appears naturally: {required_text}."
+        f"Write a rich, engaging **320-420 word** (4-5 paragraphs) {language} short story "
+        f"for {today.isoformat()} at CEFR level {level} strictly themed around '{theme}'. "
+        f"Include EVERY required word naturally: {required_text}."
     )
 
     def _call() -> Any:

@@ -54,7 +54,13 @@ def run_silent_background_refresh() -> int:
         base_level=config.start_level,
     )
 
+    # Apply any pending language change when a new day starts
+    chosen_lang = s.get("language", "German")
+    active_lang = s.get("active_language", chosen_lang)
     if schedule.is_unlocked:
+        active_lang = chosen_lang
+        from core.db import set_setting
+        set_setting(db_path, "active_language", active_lang)
         theme = get_theme_for_set(schedule.next_set_number, level, theme_override=theme_override)
         generate_new_set(
             db_path=db_path,
@@ -65,6 +71,7 @@ def run_silent_background_refresh() -> int:
             theme=theme,
             words_per_set=words_per_set,
             today=today,
+            language=active_lang,
         )
 
     prune_old_stories(db_path, keep_date=today)
@@ -91,6 +98,8 @@ def run_silent_background_refresh() -> int:
                 today=today,
                 today_words=today_words,
                 past_words=past_words,
+                language=active_lang,
+                theme=latest_set.theme,
             )
     return 0
 
@@ -112,7 +121,6 @@ def main() -> int:
 
     app = QApplication(sys.argv)
     app.setApplicationName("Wortschatz")
-    app.setApplicationDisplayName("Wortschatz")
     app.setOrganizationName("Tusti Sindigi")
     app.setDesktopFileName("Wortschatz")
 

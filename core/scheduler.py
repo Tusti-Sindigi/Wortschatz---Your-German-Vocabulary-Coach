@@ -91,6 +91,8 @@ _AUTO_PAIR_MAP = {
     "auto_a1_a2": ("A1", "A2"),
     "auto_a2_b1": ("A2", "B1"),
     "auto_b1_b2": ("B1", "B2"),
+    "auto_b2_c1": ("B2", "C1"),
+    "auto_c1_c2": ("C1", "C2"),
 }
 
 
@@ -102,13 +104,13 @@ def gauge_level_from_performance(
 ) -> tuple[str, str]:
     """Gauge level from quiz accuracy, Leitner mastery, and words covered.
 
-    Supports fixed levels ('A1', 'A2', 'B1', 'B2') as well as auto-progression
-    modes ('auto_a1_a2', 'auto_a2_b1', 'auto_b1_b2').
+    Supports fixed levels ('A1'..'C2') as well as auto-progression
+    modes ('auto_a1_a2', 'auto_a2_b1', 'auto_b1_b2', 'auto_b2_c1', 'auto_c1_c2').
     """
     if manual_level:
         key = manual_level.strip()
         upper = key.upper()
-        if upper in {"A1", "A2", "B1", "B2"}:
+        if upper in {"A1", "A2", "B1", "B2", "C1", "C2"}:
             return upper, f"Locked at {upper}"
         if key.lower() in _AUTO_PAIR_MAP:
             low_lvl, high_lvl = _AUTO_PAIR_MAP[key.lower()]
@@ -129,7 +131,7 @@ def gauge_level_from_performance(
             return low_lvl, f"{low_lvl} → {high_lvl} ({covered_words_count} words covered)"
 
     # Default auto mode based on configured base_level
-    start_lvl = base_level.upper() if base_level.upper() in {"A1", "A2", "B1", "B2"} else "A2"
+    start_lvl = base_level.upper() if base_level.upper() in {"A1", "A2", "B1", "B2", "C1", "C2"} else "A2"
     total_attempts = sum(int(s.get("quiz_attempts", 0)) for s in word_stats)
     total_correct = sum(int(s.get("quiz_correct", 0)) for s in word_stats)
     accuracy = (total_correct / total_attempts) if total_attempts else 0.0
@@ -139,7 +141,7 @@ def gauge_level_from_performance(
         else 1.0
     )
 
-    pair_next = {"A1": "A2", "A2": "B1", "B1": "B2", "B2": "B2"}
+    pair_next = {"A1": "A2", "A2": "B1", "B1": "B2", "B2": "C1", "C1": "C2", "C2": "C2"}
     next_lvl = pair_next[start_lvl]
     if start_lvl != next_lvl:
         if covered_words_count >= 30 and total_attempts >= 15 and accuracy >= 0.80:

@@ -21,10 +21,29 @@ QuestionType = Literal[
 
 _ASCII_REPLACEMENTS = str.maketrans(
     {
+        # German
         "ä": "ae",
         "ö": "oe",
         "ü": "ue",
         "ß": "ss",
+        # French / Spanish accents
+        "à": "a",
+        "â": "a",
+        "á": "a",
+        "è": "e",
+        "é": "e",
+        "ê": "e",
+        "ë": "e",
+        "î": "i",
+        "ï": "i",
+        "í": "i",
+        "ô": "o",
+        "ó": "o",
+        "ù": "u",
+        "û": "u",
+        "ú": "u",
+        "ç": "c",
+        "ñ": "n",
     }
 )
 
@@ -82,7 +101,7 @@ def evaluate_answer(
         return AnswerResult(
             correct=True,
             ascii_fallback_used=True,
-            note=f"Accepted with ASCII spelling (ä/ö/ü/ß). Exact form: {canonical_display}",
+            note=f"Marked correct! (English keyboard spelling accepted — native spelling: {canonical_display})",
         )
 
     return AnswerResult(correct=False, ascii_fallback_used=False)
@@ -144,7 +163,13 @@ def _make_fill_blank(word: VocabWord) -> Optional[QuizQuestion]:
 
 
 def _make_article_choice(word: VocabWord) -> Optional[QuizQuestion]:
-    if word.article not in {"der", "die", "das"}:
+    if word.article in {"der", "die", "das"}:
+        choices = ["der", "die", "das"]
+    elif word.article in {"le", "la", "l'"}:
+        choices = ["le", "la", "l'"]
+    elif word.article == "el":
+        choices = ["el", "la"]
+    else:
         return None
     return QuizQuestion(
         word_id=word.id,
@@ -152,7 +177,7 @@ def _make_article_choice(word: VocabWord) -> Optional[QuizQuestion]:
         prompt=f"Choose the correct article for **{word.lemma}** ({word.english}):",
         expected_answers=[word.article],
         display_answer=word.article,
-        choices=["der", "die", "das"],
+        choices=choices,
     )
 
 

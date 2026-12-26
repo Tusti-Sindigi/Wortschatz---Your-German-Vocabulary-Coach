@@ -9,11 +9,12 @@ from pathlib import Path
 from typing import Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from PySide6.QtCore import Qt, QThreadPool, QTimer
-from PySide6.QtGui import QAction, QCloseEvent, QIcon
+from PySide6.QtCore import Qt, QThreadPool, QTimer, QUrl
+from PySide6.QtGui import QAction, QCloseEvent, QDesktopServices, QIcon
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
+    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFrame,
@@ -30,7 +31,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from core.config import AppConfig
+from core.config import AppConfig, SUPPORTED_LANGUAGES
 from core.db import (
     get_all_settings,
     get_latest_set,
@@ -39,8 +40,9 @@ from core.db import (
     get_words_for_set,
     init_db,
     prune_old_stories,
+    set_setting,
 )
-from core.generator import generate_daily_story, generate_new_set
+from core.generator import generate_daily_story, generate_new_set, verify_api_key
 from core.scheduler import gauge_level_from_performance, get_schedule_state, get_theme_for_set, get_today
 from ui.pages import FlashcardsPage, HistoryPage, SettingsPage, StoriesPage, TestPage, TodayPage
 from ui.storage import (
@@ -56,12 +58,18 @@ from ui.workers import FunctionWorker
 
 
 class ApiKeyDialog(QDialog):
-    """First-run guided dialog prompting the user to save their Gemini API key securely."""
+    """Zero-jargon 2-step onboarding wizard with clipboard detection and live verification."""
+
+    _KEY_PAGE_URL = "https://aistudio.google.com/app/apikey"
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Welcome to Wortschatz — Set Up Your Gemini API Key")
-        self.setMinimumWidth(480)
+        self.setWindowTitle("Welcome to Wortschatz — Quick 30-Second Setup")
+        self.setMinimumWidth(520)
+        self._verified_key = ""
+        self._thread_pool = QThreadPool.globalInstance()
+        self._active_workers: list[FunctionWorker] = []
+        self._detected_clip = ""
 
         layout = QVBoxLayout(self)
         layout.setSpacing(12)
@@ -69,55 +77,171 @@ class ApiKeyDialog(QDialog):
         heading = QLabel("<h3>Welcome to Wortschatz!</h3>")
         layout.addWidget(heading)
 
-        steps_lbl = QLabel(
-            "Follow these quick steps to get your <b>free</b> Gemini API key:<br><br>"
-            "<b>1.</b> Open <a href='https://aistudio.google.com/'>Google AI Studio (aistudio.google.com)</a><br>"
-            "<b>2.</b> Sign in with your Google account<br>"
-            "<b>3.</b> Click <b>Get API key</b> → <b>Create API key</b><br>"
-            "<b>4.</b> Copy the key and paste it into the box below"
+        intro = QLabel(
+            "Connect your <b>free Google account</b> once so Wortschatz can create "
+            "your daily words and short stories. <i>No payment, no login stored.</i>"
         )
-        steps_lbl.setOpenExternalLinks(True)
-        steps_lbl.setWordWrap(True)
-        layout.addWidget(steps_lbl)
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
 
+        # Language choice
+        lang_row = QHBoxLayout()
+        lang_row.addWidget(QLabel("<b>Language you want to learn:</b>"))
+        self.lang_combo = QComboBox()
+        self.lang_combo.addItems(list(SUPPORTED_LANGUAGES))
+        lang_row.addWidget(self.lang_combo, 1)
+        layout.addLayout(lang_row)
+
+        # Step 1 card
+        step1_card = QFrame()
+        step1_card.setObjectName("card")
+        s1_lay = QVBoxLayout(step1_card)
+        s1_lay.setSpacing(6)
+        s1_lay.addWidget(QLabel("<b>Step 1 — Get your free connection code</b>"))
+        s1_desc = QLabel(
+            "Click the button below, sign in with Google, press <b>Create API key</b>, "
+            "and click the <b>Copy</b> button."
+        )
+        s1_desc.setWordWrap(True)
+        s1_lay.addWidget(s1_desc)
+        from PySide6.QtWidgets import QPushButton
+        open_btn = QPushButton("Open Google AI Studio  ↗")
+        open_btn.setObjectName("primaryBtn")
+        open_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(self._KEY_PAGE_URL)))
+        s1_lay.addWidget(open_btn)
+        layout.addWidget(step1_card)
+
+        # Clipboard auto-detect banner (hidden until a key-shaped string is copied)
+        self.clip_banner = QFrame()
+        self.clip_banner.setObjectName("statCard")
+        clip_lay = QHBoxLayout(self.clip_banner)
+        clip_lay.setContentsMargins(10, 6, 10, 6)
+        self.clip_lbl = QLabel("<b>✓ We found a code you just copied!</b>")
+        clip_lay.addWidget(self.clip_lbl, 1)
+        use_clip_btn = QPushButton("Use This Code")
+        use_clip_btn.clicked.connect(self._apply_clipboard_key)
+        clip_lay.addWidget(use_clip_btn)
+        self.clip_banner.hide()
+        layout.addWidget(self.clip_banner)
+
+        # Step 2 card
+        step2_card = QFrame()
+        step2_card.setObjectName("card")
+        s2_lay = QVBoxLayout(step2_card)
+        s2_lay.setSpacing(6)
+        s2_lay.addWidget(QLabel("<b>Step 2 — Paste your code below</b>"))
         self.key_input = QLineEdit()
         self.key_input.setEchoMode(QLineEdit.EchoMode.Password)
-        self.key_input.setPlaceholderText("Paste your GEMINI_API_KEY here...")
-        layout.addWidget(self.key_input)
+        self.key_input.setPlaceholderText("Paste your connection code here...")
+        s2_lay.addWidget(self.key_input)
 
-        show_cb = QCheckBox("Show key while pasting")
+        show_cb = QCheckBox("Show code while pasting")
         show_cb.toggled.connect(
             lambda checked: self.key_input.setEchoMode(
                 QLineEdit.EchoMode.Normal if checked else QLineEdit.EchoMode.Password
             )
         )
-        layout.addWidget(show_cb)
+        s2_lay.addWidget(show_cb)
 
-        security_box = QFrame()
-        security_box.setObjectName("exampleBox")
-        sec_lay = QVBoxLayout(security_box)
-        sec_lbl = QLabel(
-            "<b>Your key stays completely private & local:</b><br>"
-            "• Stored encrypted in your <b>Windows Credential Manager</b> (never in plain text).<br>"
-            "• Used only on this laptop to talk directly to Google's Gemini API.<br>"
-            "• Never uploaded to GitHub, never logged, and cannot be viewed by anyone else.<br>"
-            "• Zero tracking, zero telemetry, zero login."
+        self.status_lbl = QLabel()
+        self.status_lbl.setWordWrap(True)
+        self.status_lbl.hide()
+        s2_lay.addWidget(self.status_lbl)
+        layout.addWidget(step2_card)
+
+        # Reassuring privacy note
+        priv_lbl = QLabel(
+            "<b>Private & local:</b> Your code is saved encrypted in Windows' built-in "
+            "password vault. It is never uploaded to GitHub, never logged, and cannot be viewed by anyone else."
         )
-        sec_lbl.setWordWrap(True)
-        sec_lay.addWidget(sec_lbl)
-        layout.addWidget(security_box)
+        priv_lbl.setWordWrap(True)
+        priv_lbl.setStyleSheet("color:#5C3824;font-size:11px;")
+        layout.addWidget(priv_lbl)
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Save & Start Learning")
+        self.ok_btn = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        self.ok_btn.setText("Connect & Start Learning")
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Skip for now")
-        buttons.accepted.connect(self.accept)
+        self.ok_btn.clicked.connect(self._on_verify_and_accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
 
+        # Gently watch clipboard while dialog is open
+        self._clip_timer = QTimer(self)
+        self._clip_timer.setInterval(1000)
+        self._clip_timer.timeout.connect(self._check_clipboard)
+        self.finished.connect(lambda _: self._clip_timer.stop())
+        self._clip_timer.start()
+        self._check_clipboard()
+
+    def _looks_like_gemini_key(self, text: str) -> bool:
+        t = (text or "").strip()
+        return t.startswith("AIza") and 32 <= len(t) <= 60 and " " not in t and "\n" not in t
+
+    def _check_clipboard(self) -> None:
+        clip_text = QApplication.clipboard().text().strip()
+        if (
+            self._looks_like_gemini_key(clip_text)
+            and clip_text != self.key_input.text().strip()
+        ):
+            self._detected_clip = clip_text
+            self.clip_banner.show()
+        elif not self._looks_like_gemini_key(clip_text) or clip_text == self.key_input.text().strip():
+            self.clip_banner.hide()
+
+    def _apply_clipboard_key(self) -> None:
+        if self._detected_clip:
+            self.key_input.setText(self._detected_clip)
+            self.clip_banner.hide()
+            self.status_lbl.setStyleSheet("color:#15803D;font-weight:bold;")
+            self.status_lbl.setText("Code pasted! Click 'Connect & Start Learning'.")
+            self.status_lbl.show()
+
+    def _on_verify_and_accept(self) -> None:
+        key = self.key_input.text().strip()
+        if not key:
+            self.status_lbl.setStyleSheet("color:#B91C1C;font-weight:bold;")
+            self.status_lbl.setText("Please paste your connection code in Step 2 first.")
+            self.status_lbl.show()
+            return
+
+        self.ok_btn.setEnabled(False)
+        self.ok_btn.setText("Checking...")
+        self.status_lbl.setStyleSheet("color:#6E4730;font-weight:bold;")
+        self.status_lbl.setText("Checking connection with Google...")
+        self.status_lbl.show()
+
+        worker = FunctionWorker(verify_api_key, key)
+        worker.signals.finished.connect(lambda res: self._on_verify_done(worker, key, res))
+        worker.signals.error.connect(lambda err: self._on_verify_done(worker, key, (False, err)))
+        self._active_workers.append(worker)
+        self._thread_pool.start(worker)
+
+    def _on_verify_done(self, worker: FunctionWorker, key: str, res: tuple[bool, str]) -> None:
+        if worker in self._active_workers:
+            self._active_workers.remove(worker)
+        ok, msg = res
+        self.ok_btn.setEnabled(True)
+        self.ok_btn.setText("Connect & Start Learning")
+        if ok:
+            self._clip_timer.stop()
+            self._verified_key = key
+            self.status_lbl.setStyleSheet("color:#15803D;font-weight:bold;")
+            self.status_lbl.setText(f"✓ {msg}")
+            self.status_lbl.show()
+            self.accept()
+        else:
+            self.status_lbl.setStyleSheet("color:#B91C1C;font-weight:bold;")
+            self.status_lbl.setText(msg)
+            self.status_lbl.show()
+
     def api_key(self) -> str:
-        return self.key_input.text().strip()
+        return self._verified_key or self.key_input.text().strip()
+
+    def selected_language(self) -> str:
+        return self.lang_combo.currentText()
 
 
 class MainWindow(QMainWindow):
@@ -138,7 +262,7 @@ class MainWindow(QMainWindow):
         migrate_legacy_db(Path("wortschatz.db"), self.db_path)
         init_db(self.db_path)
 
-        self.setWindowTitle("Wortschatz — Your German Vocabulary Coach")
+        self.setWindowTitle("Wortschatz - Your Vocabulary Coach")
         self.resize(980, 720)
 
         self._icon = QIcon(str(icon_path)) if icon_path and icon_path.exists() else QIcon()
@@ -266,6 +390,10 @@ class MainWindow(QMainWindow):
     def _prompt_first_run_key(self) -> None:
         dlg = ApiKeyDialog(self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
+            lang = dlg.selected_language()
+            set_setting(self.db_path, "language", lang)
+            set_setting(self.db_path, "active_language", lang)
+            self.tts.set_language(lang)
             key = dlg.api_key()
             if not key:
                 QMessageBox.information(
@@ -289,6 +417,9 @@ class MainWindow(QMainWindow):
             widget.refresh()
 
     def _refresh_all_pages(self) -> None:
+        s = get_all_settings(self.db_path)
+        active_lang = s.get("active_language", s.get("language", "German"))
+        self.tts.set_language(active_lang)
         self.today_page.refresh()
         self.stories_page.refresh()
         self.flashcards_page.refresh()
@@ -386,7 +517,11 @@ class MainWindow(QMainWindow):
             base_level=self.config.start_level,
         )
 
+        chosen_lang = s.get("language", "German")
+        active_lang = s.get("active_language", chosen_lang)
         if schedule.is_unlocked:
+            active_lang = chosen_lang
+            set_setting(self.db_path, "active_language", active_lang)
             theme = get_theme_for_set(schedule.next_set_number, level, theme_override=theme_override)
             generate_new_set(
                 db_path=self.db_path,
@@ -397,6 +532,7 @@ class MainWindow(QMainWindow):
                 theme=theme,
                 words_per_set=words_per_set,
                 today=today,
+                language=active_lang,
             )
             generated_words = True
 
@@ -424,6 +560,8 @@ class MainWindow(QMainWindow):
                     today=today,
                     today_words=today_words,
                     past_words=past_words,
+                    language=active_lang,
+                    theme=latest_set.theme,
                 )
                 generated_story = True
 

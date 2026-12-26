@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from core.config import AppConfig, LEVEL_MODE_OPTIONS, get_all_unique_themes
+from core.config import AppConfig, LEVEL_MODE_OPTIONS, SUPPORTED_LANGUAGES, get_all_unique_themes
 from core.db import (
     delete_setting,
     get_all_sets,
@@ -69,6 +69,10 @@ ARTICLE_STYLES = {
     "der": ("#DBEAFE", "#1E40AF", "#93C5FD"),  # soft blue
     "die": ("#FEE2E2", "#991B1B", "#FCA5A5"),  # soft red
     "das": ("#DCFCE7", "#166534", "#86EFAC"),  # soft green
+    "le": ("#DBEAFE", "#1E40AF", "#93C5FD"),   # French masculine
+    "el": ("#DBEAFE", "#1E40AF", "#93C5FD"),   # Spanish masculine
+    "la": ("#FEE2E2", "#991B1B", "#FCA5A5"),   # French/Spanish feminine
+    "l'": ("#DCFCE7", "#166534", "#86EFAC"),   # French elided
 }
 
 
@@ -536,6 +540,8 @@ class TodayPage(QWidget):
             "auto_a1_a2": "A1 → A2",
             "auto_a2_b1": "A2 → B1",
             "auto_b1_b2": "B1 → B2",
+            "auto_b2_c1": "B2 → C1",
+            "auto_c1_c2": "C1 → C2",
         }
         level_display = (
             transition_labels[manual_level.lower()]
@@ -650,11 +656,26 @@ class TodayPage(QWidget):
         btn_row.addWidget(listen_btn)
 
         q_lemma = quote(word.lemma)
-        links_lbl = QLabel(
-            f"<a href='https://de.wiktionary.org/wiki/{q_lemma}'>Wiktionary</a> · "
-            f"<a href='https://www.dwds.de/wb/{q_lemma}'>DWDS</a> · "
-            f"<a href='https://www.dict.cc/?s={q_lemma}'>dict.cc</a>"
-        )
+        cur_lang = get_all_settings(self.db_path).get("active_language", "German")
+        if cur_lang == "French":
+            links_html = (
+                f"<a href='https://fr.wiktionary.org/wiki/{q_lemma}'>Wiktionary</a> · "
+                f"<a href='https://www.larousse.fr/dictionnaires/francais/{q_lemma}'>Larousse</a> · "
+                f"<a href='https://www.wordreference.com/fren/{q_lemma}'>WordReference</a>"
+            )
+        elif cur_lang == "Spanish":
+            links_html = (
+                f"<a href='https://es.wiktionary.org/wiki/{q_lemma}'>Wiktionary</a> · "
+                f"<a href='https://dle.rae.es/{q_lemma}'>RAE</a> · "
+                f"<a href='https://www.wordreference.com/es/en/translation.asp?spen={q_lemma}'>WordReference</a>"
+            )
+        else:
+            links_html = (
+                f"<a href='https://de.wiktionary.org/wiki/{q_lemma}'>Wiktionary</a> · "
+                f"<a href='https://www.dwds.de/wb/{q_lemma}'>DWDS</a> · "
+                f"<a href='https://www.dict.cc/?s={q_lemma}'>dict.cc</a>"
+            )
+        links_lbl = QLabel(links_html)
         links_lbl.setOpenExternalLinks(True)
         btn_row.addWidget(links_lbl)
         btn_row.addStretch(1)
@@ -729,6 +750,8 @@ class TodayPage(QWidget):
         self.generate_btn.setEnabled(False)
         self.audit_lbl.hide()
 
+        chosen_lang = db_settings.get("language", "German")
+        set_setting(self.db_path, "active_language", chosen_lang)
         worker = FunctionWorker(
             generate_new_set,
             db_path=self.db_path,
@@ -739,6 +762,7 @@ class TodayPage(QWidget):
             theme=next_theme,
             words_per_set=words_per_set,
             today=today,
+            language=chosen_lang,
         )
         worker.signals.finished.connect(lambda res: self._on_generate_done(worker, res))
         worker.signals.error.connect(lambda err: self._on_worker_error(worker, err))
@@ -759,6 +783,7 @@ class TodayPage(QWidget):
 
     def _on_replace_word(self, word: VocabWord) -> None:
         today = get_today(self.config.timezone, self.config.app_today)
+        active_lang = get_all_settings(self.db_path).get("active_language", "German")
         self.progress.show()
         worker = FunctionWorker(
             replace_flagged_word,
@@ -769,6 +794,7 @@ class TodayPage(QWidget):
             level=word.cefr,
             theme=word.theme,
             today=today,
+            language=active_lang,
         )
         worker.signals.finished.connect(lambda res: self._on_replace_done(worker, res))
         worker.signals.error.connect(lambda err: self._on_worker_error(worker, err))
@@ -926,6 +952,8 @@ class StoriesPage(QWidget):
             today=today,
             today_words=today_words,
             past_words=past_words,
+            language=db_settings.get("active_language", db_settings.get("language", "German")),
+            theme=latest_set.theme if latest_set else "everyday life",
         )
         worker.signals.finished.connect(lambda st: self._on_generated(worker, st))
         worker.signals.error.connect(lambda err: self._on_error(worker, err))
@@ -1473,6 +1501,18 @@ class SettingsPage(QWidget):
         form = QFormLayout()
         form.setSpacing(10)
 
+        self.language_combo = QComboBox()
+        self.language_combo.addItems(list(SUPPORTED_LANGUAGES))
+        form.addRow("Language:", self.language_combo)
+
+        lang_note = QLabel(
+            "<i><b>Note:</b> Once today's words and story are loaded, changing the language "
+            "will take effect starting <b>tomorrow</b> (so your daily API requests aren't exhausted).</i>"
+        )
+        lang_note.setWordWrap(True)
+        lang_note.setStyleSheet("color:#8B4513;font-size:11px;")
+        form.addRow("", lang_note)
+
         self.wps_spin = QSpinBox()
         self.wps_spin.setRange(1, 20)
         form.addRow("New words per day:", self.wps_spin)
@@ -1484,7 +1524,7 @@ class SettingsPage(QWidget):
         self.level_combo = QComboBox()
         for value, label in LEVEL_MODE_OPTIONS:
             self.level_combo.addItem(label, value)
-        form.addRow("German Difficulty Level:", self.level_combo)
+        form.addRow("Difficulty Level:", self.level_combo)
 
         # Searchable dropdown for 90+ built-in topics & sub-topics
         self.theme_combo = QComboBox()
@@ -1604,6 +1644,9 @@ class SettingsPage(QWidget):
 
     def refresh(self) -> None:
         s = get_all_settings(self.db_path)
+        saved_lang = s.get("language", "German")
+        l_idx = self.language_combo.findText(saved_lang)
+        self.language_combo.setCurrentIndex(max(0, l_idx))
         self.wps_spin.setValue(int(s.get("words_per_set", self.config.words_per_set)))
         self.days_spin.setValue(int(s.get("new_set_every_days", self.config.new_set_every_days)))
 
@@ -1633,6 +1676,21 @@ class SettingsPage(QWidget):
         self.autostart_cb.setChecked(is_autostart_enabled())
 
     def _on_save(self) -> None:
+        old_s = get_all_settings(self.db_path)
+        old_lang = old_s.get("language", "German")
+        new_lang = self.language_combo.currentText()
+        set_setting(self.db_path, "language", new_lang)
+
+        # If today's content isn't loaded yet, apply immediately; otherwise defer to tomorrow
+        today = get_today(self.config.timezone, self.config.app_today)
+        latest_set = get_latest_set(self.db_path)
+        has_today_content = latest_set is not None and latest_set.start_date == today
+        lang_deferred = False
+        if not has_today_content:
+            set_setting(self.db_path, "active_language", new_lang)
+        elif new_lang != old_s.get("active_language", old_lang):
+            lang_deferred = True
+
         set_setting(self.db_path, "words_per_set", str(self.wps_spin.value()))
         set_setting(self.db_path, "new_set_every_days", str(self.days_spin.value()))
 
@@ -1654,7 +1712,15 @@ class SettingsPage(QWidget):
         set_autostart(self.autostart_cb.isChecked())
 
         self.on_settings_saved()
-        QMessageBox.information(self, "Settings", "Your settings have been saved!")
+        if lang_deferred:
+            QMessageBox.information(
+                self,
+                "Settings Saved",
+                f"Settings saved!\n\nToday's content is already loaded, so switching to "
+                f"{new_lang} will take effect starting tomorrow (to protect your daily API limit).",
+            )
+        else:
+            QMessageBox.information(self, "Settings", "Your settings have been saved!")
 
     def _on_save_key(self) -> None:
         key = self.api_key_edit.text().strip()

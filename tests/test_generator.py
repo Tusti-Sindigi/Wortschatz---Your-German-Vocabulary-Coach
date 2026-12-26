@@ -182,3 +182,26 @@ def test_failed_generation_never_saves_partial_set(tmp_path):
 
     assert len(get_all_sets(db_path)) == 1
     assert len(get_all_words(db_path)) == 1
+
+
+def test_verify_api_key():
+    from core.generator import verify_api_key
+
+    ok_empty, _ = verify_api_key("")
+    assert ok_empty is False
+
+    class _GoodModels:
+        def list(self):
+            return iter([SimpleNamespace(name="models/gemini-3.8-flash")])
+
+    ok, msg = verify_api_key("AIzaSyFakeKey12345678901234567890123", client=SimpleNamespace(models=_GoodModels()))
+    assert ok is True
+    assert "Connected" in msg
+
+    class _BadModels:
+        def list(self):
+            raise RuntimeError("403 API_KEY_INVALID")
+
+    ok_bad, msg_bad = verify_api_key("bad-key", client=SimpleNamespace(models=_BadModels()))
+    assert ok_bad is False
+    assert "didn't match" in msg_bad
